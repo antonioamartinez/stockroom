@@ -54,7 +54,7 @@ flowchart TB
   Tests --> Mem
 ```
 
-A user action reaches a view model as a command bound in XAML. The view model calls `InventoryService`, which applies the rules and returns an `OperationResult`. The repository holds the whole inventory as one `InventoryDocument`, serialises reads and writes through a single `SemaphoreSlim`, and asks its subclass to persist after each write. When a page wants to move, it asks `NavigationService` for a view model type, the service resolves a new instance from the container and sets `Current`, and the shell's `ContentControl` shows whatever template matches.
+A user action reaches a view model as a command bound in XAML. The view model calls `InventoryService`, which applies the rules and returns an `OperationResult`. The repository holds the whole inventory as one `InventoryDocument`, serialises reads and writes through a single `SemaphoreSlim`, and asks its subclass to persist after each write. Rules that read before they write, such as "stock never below zero" and unique SKUs, run inside `UpdateAsync`: the service passes a function that sees the current items and returns what to save, and the repository runs it and the save under the same lock. A check made in one call and a write made in another could both pass for two overlapping adjustments, so the service never splits them. When a page wants to move, it asks `NavigationService` for a view model type, the service resolves a new instance from the container and sets `Current`, and the shell's `ContentControl` shows whatever template matches.
 
 ## ADR 1: Views are XAML only, with no code-behind
 

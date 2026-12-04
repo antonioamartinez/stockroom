@@ -16,4 +16,17 @@ public interface IInventoryRepository
 
     /// <summary>Saves the item's new quantity and the movement that explains it as one write.</summary>
     Task ApplyMovementAsync(InventoryItem updatedItem, StockMovement movement, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Checks and changes stock as one step. <paramref name="decide"/> sees the current items and
+    /// returns what to save, if anything; no other write can land between that check and the save.
+    /// Rules that read before they write (stock never below zero, unique SKUs) must go through here.
+    /// </summary>
+    Task<T> UpdateAsync<T>(Func<IReadOnlyList<InventoryItem>, ItemChange<T>> decide, CancellationToken cancellationToken = default);
 }
+
+/// <summary>
+/// What <see cref="IInventoryRepository.UpdateAsync{T}"/> should save. A null
+/// <paramref name="Item"/> saves nothing and just returns <paramref name="Result"/>.
+/// </summary>
+public sealed record ItemChange<T>(T Result, InventoryItem? Item = null, StockMovement? Movement = null);

@@ -47,6 +47,34 @@ public abstract class DocumentInventoryRepository : IInventoryRepository
             return true;
         }, cancellationToken);
 
+    public async Task<T> UpdateAsync<T>(
+        Func<IReadOnlyList<InventoryItem>, ItemChange<T>> decide, CancellationToken cancellationToken = default)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            _document ??= await LoadAsync(cancellationToken).ConfigureAwait(false);
+            var change = decide(_document.Items.AsReadOnly());
+            if (change.Item is null)
+            {
+                return change.Result;
+            }
+
+            Upsert(_document, change.Item);
+            if (change.Movement is not null)
+            {
+                _document.Movements.Add(change.Movement);
+            }
+
+            await PersistOrForgetAsync(_document, cancellationToken).ConfigureAwait(false);
+            return change.Result;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     private static bool Upsert(InventoryDocument document, InventoryItem item)
     {
         var index = document.Items.FindIndex(i => i.Id == item.Id);
@@ -83,22 +111,26 @@ public abstract class DocumentInventoryRepository : IInventoryRepository
         {
             _document ??= await LoadAsync(cancellationToken).ConfigureAwait(false);
             var result = write(_document);
-            try
-            {
-                await PersistAsync(_document, cancellationToken).ConfigureAwait(false);
-            }
-            catch
-            {
-                // The in-memory copy now differs from what was stored. Drop it so the next call reloads.
-                _document = null;
-                throw;
-            }
-
+            await PersistOrForgetAsync(_document, cancellationToken).ConfigureAwait(false);
             return result;
         }
         finally
         {
             _gate.Release();
+        }
+    }
+
+    private async Task PersistOrForgetAsync(InventoryDocument document, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await PersistAsync(document, cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            // The in-memory copy now differs from what was stored. Drop it so the next call reloads.
+            _document = null;
+            throw;
         }
     }
 }

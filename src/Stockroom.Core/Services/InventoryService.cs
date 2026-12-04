@@ -26,47 +26,45 @@ public sealed class InventoryService(IInventoryRepository repository, TimeProvid
     /// <summary>
     /// Creates or updates an item. SKUs must be unique (ignoring case). For an existing item the
     /// stored quantity is kept: quantity only changes through <see cref="AdjustStockAsync"/>.
-    /// A new item's starting quantity is recorded as an opening-balance movement.
+    /// A new item's starting quantity is recorded as an opening-balance movement. The SKU check and
+    /// the save happen as one step, so two saves at once can't both claim the same SKU.
     /// </summary>
-    public async Task<OperationResult<InventoryItem>> SaveItemAsync(InventoryItem item, CancellationToken cancellationToken = default)
+    public Task<OperationResult<InventoryItem>> SaveItemAsync(InventoryItem item, CancellationToken cancellationToken = default)
     {
         var normalized = item with { Sku = item.Sku.Trim(), Name = item.Name.Trim(), Category = item.Category.Trim() };
 
-        var items = await repository.GetItemsAsync(cancellationToken).ConfigureAwait(false);
-        if (items.Any(i => i.Id != normalized.Id && string.Equals(i.Sku, normalized.Sku, StringComparison.OrdinalIgnoreCase)))
+        return repository.UpdateAsync(items =>
         {
-            return OperationResult<InventoryItem>.Fail($"SKU {normalized.Sku} is already used by another item.", nameof(InventoryItem.Sku));
-        }
+            if (items.Any(i => i.Id != normalized.Id && string.Equals(i.Sku, normalized.Sku, StringComparison.OrdinalIgnoreCase)))
+            {
+                return Unchanged(OperationResult<InventoryItem>.Fail(
+                    $"SKU {normalized.Sku} is already used by another item.", nameof(InventoryItem.Sku)));
+            }
 
-        var existing = items.FirstOrDefault(i => i.Id == normalized.Id);
-        if (existing is not null)
-        {
-            var updated = normalized with { QuantityOnHand = existing.QuantityOnHand };
-            await repository.UpsertItemAsync(updated, cancellationToken).ConfigureAwait(false);
-            return OperationResult<InventoryItem>.Ok(updated);
-        }
+            var existing = items.FirstOrDefault(i => i.Id == normalized.Id);
+            if (existing is not null)
+            {
+                var updated = normalized with { QuantityOnHand = existing.QuantityOnHand };
+                return new ItemChange<OperationResult<InventoryItem>>(OperationResult<InventoryItem>.Ok(updated), updated);
+            }
 
-        if (normalized.QuantityOnHand < 0)
-        {
-            return OperationResult<InventoryItem>.Fail("Starting quantity cannot be negative.", nameof(InventoryItem.QuantityOnHand));
-        }
+            if (normalized.QuantityOnHand < 0)
+            {
+                return Unchanged(OperationResult<InventoryItem>.Fail(
+                    "Starting quantity cannot be negative.", nameof(InventoryItem.QuantityOnHand)));
+            }
 
-        if (normalized.QuantityOnHand > 0)
-        {
-            var opening = new StockMovement(normalized.Id, normalized.QuantityOnHand, OpeningBalanceReason, clock.GetUtcNow());
-            await repository.ApplyMovementAsync(normalized, opening, cancellationToken).ConfigureAwait(false);
-        }
-        else
-        {
-            await repository.UpsertItemAsync(normalized, cancellationToken).ConfigureAwait(false);
-        }
-
-        return OperationResult<InventoryItem>.Ok(normalized);
+            var opening = normalized.QuantityOnHand > 0
+                ? new StockMovement(normalized.Id, normalized.QuantityOnHand, OpeningBalanceReason, clock.GetUtcNow())
+                : null;
+            return new ItemChange<OperationResult<InventoryItem>>(OperationResult<InventoryItem>.Ok(normalized), normalized, opening);
+        }, cancellationToken);
     }
 
     /// <summary>
     /// Receives (positive <paramref name="quantityChange"/>) or issues (negative) stock and records
-    /// the movement. Stock on hand can never go below zero.
+    /// the movement. Stock on hand can never go below zero. The balance check and the write happen
+    /// as one step, so overlapping adjustments can't both pass the check or overwrite each other.
     /// </summary>
     public async Task<OperationResult<InventoryItem>> AdjustStockAsync(
         Guid itemId, int quantityChange, string reason, CancellationToken cancellationToken = default)
@@ -81,21 +79,26 @@ public sealed class InventoryService(IInventoryRepository repository, TimeProvid
             return OperationResult<InventoryItem>.Fail("Give a reason for the adjustment.");
         }
 
-        var item = await repository.GetItemAsync(itemId, cancellationToken).ConfigureAwait(false);
-        if (item is null)
+        var trimmedReason = reason.Trim();
+        return await repository.UpdateAsync(items =>
         {
-            return OperationResult<InventoryItem>.Fail("This item no longer exists.");
-        }
+            var item = items.FirstOrDefault(i => i.Id == itemId);
+            if (item is null)
+            {
+                return Unchanged(OperationResult<InventoryItem>.Fail("This item no longer exists."));
+            }
 
-        if (item.QuantityOnHand + quantityChange < 0)
-        {
-            return OperationResult<InventoryItem>.Fail(
-                $"Only {item.QuantityOnHand} on hand, so {-quantityChange} cannot be issued.");
-        }
+            if (item.QuantityOnHand + quantityChange < 0)
+            {
+                return Unchanged(OperationResult<InventoryItem>.Fail(
+                    $"Only {item.QuantityOnHand} on hand, so {-quantityChange} cannot be issued."));
+            }
 
-        var updated = item with { QuantityOnHand = item.QuantityOnHand + quantityChange };
-        var movement = new StockMovement(itemId, quantityChange, reason.Trim(), clock.GetUtcNow());
-        await repository.ApplyMovementAsync(updated, movement, cancellationToken).ConfigureAwait(false);
-        return OperationResult<InventoryItem>.Ok(updated);
+            var updated = item with { QuantityOnHand = item.QuantityOnHand + quantityChange };
+            var movement = new StockMovement(itemId, quantityChange, trimmedReason, clock.GetUtcNow());
+            return new ItemChange<OperationResult<InventoryItem>>(OperationResult<InventoryItem>.Ok(updated), updated, movement);
+        }, cancellationToken).ConfigureAwait(false);
     }
+
+    private static ItemChange<OperationResult<InventoryItem>> Unchanged(OperationResult<InventoryItem> result) => new(result);
 }
