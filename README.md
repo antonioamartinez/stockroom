@@ -88,7 +88,6 @@ A new form opens without errors. Fields are checked as they change, and untouche
 
 - The file store is single-user. The unique SKU check reads then writes, which is fine for one desktop process and wrong for several.
 - Filtering clears and refills an `ObservableCollection`. That is fine for hundreds of items. For tens of thousands I would swap the collection in one change and rely on the grid's row virtualisation.
-- CI restores `Stockroom.Wpf` but `dotnet test` only compiles the test project and what it references, so the XAML and the composition root are not compiled in CI.
 - There is no undo, no import or export, and no UI automation tests. View model tests cover the behaviour; nothing checks the XAML at runtime except running the app.
 
 ## License
