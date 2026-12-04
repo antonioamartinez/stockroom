@@ -1,8 +1,29 @@
 # Stockroom
 
-A small WPF inventory app for a workshop stockroom. You keep a list of parts and supplies, receive and issue stock against them, and see what needs reordering.
+A workshop stockroom needs to know what parts it has, where every change in quantity came from, and what to reorder. Stockroom is a small WPF desktop app for that: a list of parts and supplies, stock received and issued against them, and a dashboard of what is running low.
 
-The app is deliberately small. It exists to show how I structure an MVVM desktop application: view model base classes, commands, validation, navigation, dependency injection and tests, with no code-behind anywhere. Every line is meant to be explainable, which is also why the MVVM plumbing is hand-written instead of pulled from a library.
+The app is deliberately small. It exists to show how I structure an MVVM desktop application so that every piece of UI behaviour can be tested without a window, and every line can be explained.
+
+## Design
+
+Three projects with one rule about direction. `Stockroom.Core` holds the records, the business rules in `InventoryService` and the repositories, with no UI and no packages. `Stockroom.Presentation` holds the view models and a small hand-written MVVM toolkit, and targets plain `net10.0`, so it cannot reference WPF. `Stockroom.Wpf` holds XAML and the composition root, and there is not one `.xaml.cs` file in it. Views are `DataTemplate`s keyed by view model type, and navigation deals only in view model types, so no view model can reach a view.
+
+The trade-offs I made on purpose:
+
+- No code-behind costs some convenience. Window events go through `Microsoft.Xaml.Behaviors.Wpf` and startup lives in `Program.cs` instead of `App.xaml.cs`. In return all UI logic sits where a test can reach it.
+- The MVVM toolkit is hand-written (under 250 lines in `src/Stockroom.Presentation/Mvvm`). On a team I would most likely use CommunityToolkit.Mvvm. Here the mechanics are the point.
+- Commands raise `CanExecuteChanged` explicitly instead of relying on WPF's `CommandManager`. That is more code in each view model, but it keeps the presentation layer free of WPF and makes command state assertable.
+- The store is one JSON document behind an async lock, written to a temporary file and swapped in. It survives a crash mid-write, and it is single-user by design.
+
+The reliability decisions show up in behaviour. `AsyncRelayCommand` disables itself while running, so a double click on Save cannot write twice, and it routes exceptions to the dialog service instead of losing them in `async void`. Rule violations such as a duplicate SKU or issuing more than is on hand come back as an `OperationResult` naming the field at fault, and the form shows them like any other validation error. Quantity on hand changes only through recorded stock movements, so the history always explains the number on screen.
+
+The component diagram and the decision records are in [docs/architecture.md](docs/architecture.md).
+
+## Testing
+
+`Stockroom.Tests` has 64 xUnit tests covering the stock rules, the JSON store, the MVVM toolkit, navigation and every view model. View model tests build the same service container the app builds, through the same `AddStockroomViewModels` registration, with the file store, clock and dialogs swapped for an in-memory repository, a fixed clock and a fake that records what it was asked. They drive the app through navigation the way a user would and assert on what the user would see: field errors, command availability, confirmations asked, data stored.
+
+GitHub Actions runs `dotnet test` in Release on `ubuntu-latest` and `windows-latest`. The build fails on any failing test on either runner, and on any compiler warning, because `Directory.Build.props` sets `TreatWarningsAsErrors` with nullable reference types on. The test container is built with `ValidateOnBuild`, so a view model with a dependency nobody registered fails the test run before it can fail at startup. The Ubuntu leg shows the tests need nothing from Windows.
 
 ## Running it
 
@@ -29,58 +50,45 @@ dotnet test
 | `Stockroom.Wpf` | `net10.0-windows` | XAML, the composition root in `Program.cs`, and the WPF implementation of the dialog service. |
 | `Stockroom.Tests` | `net10.0` | xUnit tests for the rules, the file store, the toolkit, navigation and the view models. |
 
-CI builds and tests on both Ubuntu and Windows. The Ubuntu run is the proof that nothing below the views depends on WPF.
-
-## Design choices
+## Design notes
 
 ### No code-behind, including the window and the app
 
-There is no `App.xaml` and not a single `.xaml.cs` file. `Program.cs` builds the service container, merges the theme and view dictionaries into a plain `Application`, loads `ShellWindow.xaml` and sets its `DataContext` to `ShellViewModel`. That file is the composition root, the one place that knows every layer.
+There is no `App.xaml`. `Program.cs` builds the service container, merges the theme and view dictionaries into a plain `Application`, loads `ShellWindow.xaml` and sets its `DataContext` to `ShellViewModel`. That file is the one place that knows every layer.
 
-None of the XAML files declare `x:Class`. Each view is a `DataTemplate` keyed by its view model type, kept in its own resource dictionary under `Views/`. The shell has a `ContentControl` bound to the current view model, and WPF picks the template. Navigation therefore works with view model types only, and no view model can reach a view.
+None of the XAML files declare `x:Class`. Each view is a `DataTemplate` keyed by its view model type, kept in its own resource dictionary under `Views/`. The shell has a `ContentControl` bound to the current view model, and WPF picks the template.
 
-Events that need to reach the view model go through behaviors from `Microsoft.Xaml.Behaviors.Wpf`: `Loaded` on the window runs `InitializeCommand`, and `MouseDoubleClick` on a grid runs the open or edit command. Keyboard shortcuts use plain `KeyBinding`s.
-
-The cost is that some things a designer would do in code-behind need a behavior or a view model property instead. I think that cost is worth paying because every piece of UI logic ends up somewhere a test can reach it.
+`Loaded` on the window runs `InitializeCommand` through an `EventTrigger`, and `MouseDoubleClick` on a grid runs the open or edit command the same way. Keyboard shortcuts use plain `KeyBinding`s.
 
 ### Commands that are honest about async work
 
-`ICommand.Execute` returns `void`, so async commands are usually `async void` lambdas that lose exceptions and allow double submits. `AsyncRelayCommand` fixes both:
-
-- It exposes `IsRunning` and returns false from `CanExecute` while running, so a double click on Save cannot write twice.
-- Its one `async void` method wraps `ExecuteAsync`, which returns the real task. Tests await that task instead of sleeping.
-- Exceptions go to an error handler passed in by the view model (every view model uses the dialog service for this). If no handler is given the exception rethrows on the UI thread, where it is loud.
-
-Commands raise `CanExecuteChanged` themselves through `RaiseCanExecuteChanged`. WPF's `CommandManager.RequerySuggested` would do it automatically, but it lives in WPF and re-queries every command on every input event. Raising the event explicitly keeps `Stockroom.Presentation` free of WPF and makes the timing something a test can assert.
+`ICommand.Execute` returns `void`, so async commands are usually `async void` lambdas that lose exceptions and allow double submits. `AsyncRelayCommand` exposes `IsRunning` and returns false from `CanExecute` while running. Its one `async void` method wraps `ExecuteAsync`, which returns the real task, so tests await that task instead of sleeping. Exceptions go to an error handler passed in by the view model (every view model uses the dialog service for this). Without a handler the exception rethrows on the UI thread, where it is loud.
 
 ### Validation belongs to the view model
 
-`ValidatableObject` implements `INotifyDataErrorInfo`. WPF's binding engine picks the errors up and the theme shows the message under the field. The view model owns the rules, and the same errors are visible to tests through `GetErrors`.
+`ValidatableObject` implements `INotifyDataErrorInfo`. WPF's binding engine picks the errors up and the theme shows the message under the field. Tests read the same errors through `GetErrors`.
 
 Numeric inputs such as reorder level and unit cost are `string` properties on the editor. If they were `int` and `decimal`, typing "abc" would fail inside the binding converter, the view model would never hear about it, and Save could still be enabled. As strings, bad input becomes an ordinary validation error and Save stays disabled.
 
-A new form opens without errors. Fields are checked as they change, and untouched fields are only checked when Save is pressed. Rules that need the data, such as a unique SKU, live in `InventoryService`. It returns an `OperationResult` naming the field at fault, and the editor shows that message on the field like any other validation error.
+A new form opens without errors. Fields are checked as they change, and untouched fields are only checked when Save is pressed. Rules that need the data, such as a unique SKU, live in `InventoryService` and come back to the field through `OperationResult.MemberName`.
 
 ### Smaller choices worth asking about
 
 **Navigation remembers types, not instances.** The back stack holds the view model type and its parameter. Going back resolves a fresh view model, so it shows current data and no stale page stays in memory. A page can block navigation by implementing `INavigationGuard`, which the editor uses to ask before discarding unsaved changes.
 
-**Quantity on hand only changes through stock movements.** Saving an existing item keeps the stored quantity whatever the form sends. A new item's starting quantity is recorded as an opening balance. The movement history therefore always explains the number on screen.
+**Saving an item never changes its quantity.** Saving an existing item keeps the stored quantity whatever the form sends. A new item's starting quantity is recorded as an opening balance movement.
 
 **Expected failures are results, exceptions are for the unexpected.** Issuing more stock than is on hand returns a failed `OperationResult`. A disk error throws, and the command's error handler reports it.
 
 **Items are immutable records.** Lists bind straight to `InventoryItem` because nothing can change one in place. Edits go through the editor view model and a `with` expression.
 
-**The JSON store writes to a temporary file and swaps it in.** A crash during a write leaves the previous file intact. If a write fails, the cached copy is dropped so the next read reloads from disk.
-
-**Tests use the real service.** View model tests build the same container the app builds, with the file store, clock and dialogs replaced by an in-memory repository, a fixed clock and a fake that records what it was asked. They drive the app through navigation the way a user would, rather than checking which mock was called.
-
-**The toolkit is hand-written.** On a team I would most likely use CommunityToolkit.Mvvm and its source generators. Here the mechanics are the point, and the whole toolkit is under 250 lines in `src/Stockroom.Presentation/Mvvm`.
+**A failed write drops the cache.** If persisting fails, the repository discards its in-memory copy so the next read reloads from disk instead of serving data that was never stored.
 
 ## Known limits
 
 - The file store is single-user. The unique SKU check reads then writes, which is fine for one desktop process and wrong for several.
 - Filtering clears and refills an `ObservableCollection`. That is fine for hundreds of items. For tens of thousands I would swap the collection in one change and rely on the grid's row virtualisation.
+- CI restores `Stockroom.Wpf` but `dotnet test` only compiles the test project and what it references, so the XAML and the composition root are not compiled in CI.
 - There is no undo, no import or export, and no UI automation tests. View model tests cover the behaviour; nothing checks the XAML at runtime except running the app.
 
 ## License
