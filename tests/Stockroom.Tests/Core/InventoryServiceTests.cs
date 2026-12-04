@@ -129,4 +129,50 @@ public class InventoryServiceTests
         Assert.Null(await service.GetItemAsync(item.Id));
         Assert.Empty(await service.GetMovementsAsync(item.Id));
     }
+
+    [Fact]
+    public async Task Overlapping_issues_cannot_both_take_the_last_of_the_stock()
+    {
+        var item = TestData.Item(quantity: 5);
+        var repository = new InMemoryInventoryRepository([item]);
+        var service = new InventoryService(new SlowReadRepository(repository, concurrentReads: 2), _clock);
+
+        var results = await Task.WhenAll(
+            service.AdjustStockAsync(item.Id, -4, "Job 1"),
+            service.AdjustStockAsync(item.Id, -4, "Job 2"));
+
+        Assert.Single(results, r => r.Succeeded);
+        Assert.Equal(1, (await repository.GetItemAsync(item.Id))!.QuantityOnHand);
+        Assert.Single(await repository.GetMovementsAsync(item.Id));
+    }
+
+    [Fact]
+    public async Task Overlapping_receive_and_issue_both_count()
+    {
+        var item = TestData.Item(quantity: 5);
+        var repository = new InMemoryInventoryRepository([item]);
+        var service = new InventoryService(new SlowReadRepository(repository, concurrentReads: 2), _clock);
+
+        var results = await Task.WhenAll(
+            service.AdjustStockAsync(item.Id, 3, "Delivery"),
+            service.AdjustStockAsync(item.Id, -4, "Job 1"));
+
+        Assert.All(results, r => Assert.True(r.Succeeded));
+        Assert.Equal(4, (await repository.GetItemAsync(item.Id))!.QuantityOnHand);
+        Assert.Equal(2, (await repository.GetMovementsAsync(item.Id)).Count);
+    }
+
+    [Fact]
+    public async Task Overlapping_saves_cannot_both_claim_a_sku()
+    {
+        var repository = new InMemoryInventoryRepository();
+        var service = new InventoryService(new SlowReadRepository(repository, concurrentReads: 2), _clock);
+
+        var results = await Task.WhenAll(
+            service.SaveItemAsync(TestData.Item(sku: "BOLT-M6", name: "First")),
+            service.SaveItemAsync(TestData.Item(sku: "bolt-m6", name: "Second")));
+
+        Assert.Single(results, r => r.Succeeded);
+        Assert.Single(await repository.GetItemsAsync());
+    }
 }
