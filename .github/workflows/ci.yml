@@ -5,12 +5,16 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   build-and-test:
     strategy:
       fail-fast: false
       matrix:
-        # Linux proves the view models have no WPF dependency. Windows builds the app as users run it.
+        # Both legs build the whole solution, WPF app included (EnableWindowsTargeting lets Linux compile it).
+        # Linux also proves the view models and tests run without Windows.
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
@@ -18,4 +22,5 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
-      - run: dotnet test Stockroom.slnx --configuration Release
+      - run: dotnet build Stockroom.slnx --configuration Release
+      - run: dotnet test Stockroom.slnx --configuration Release --no-build
