@@ -28,8 +28,12 @@ public sealed class InventoryService(IInventoryRepository repository, TimeProvid
     /// stored quantity is kept: quantity only changes through <see cref="AdjustStockAsync"/>.
     /// A new item's starting quantity is recorded as an opening-balance movement. The SKU check and
     /// the save happen as one step, so two saves at once can't both claim the same SKU.
+    /// <paramref name="isNew"/> says whether the caller is creating the item or updating one it
+    /// loaded. An update fails if the item is gone (another process may have deleted it), instead
+    /// of creating it again with no quantity and no history.
     /// </summary>
-    public Task<OperationResult<InventoryItem>> SaveItemAsync(InventoryItem item, CancellationToken cancellationToken = default)
+    public Task<OperationResult<InventoryItem>> SaveItemAsync(
+        InventoryItem item, bool isNew, CancellationToken cancellationToken = default)
     {
         var normalized = item with { Sku = item.Sku.Trim(), Name = item.Name.Trim(), Category = item.Category.Trim() };
 
@@ -42,6 +46,11 @@ public sealed class InventoryService(IInventoryRepository repository, TimeProvid
             }
 
             var existing = items.FirstOrDefault(i => i.Id == normalized.Id);
+            if (!isNew && existing is null)
+            {
+                return Unchanged(OperationResult<InventoryItem>.Fail("This item no longer exists."));
+            }
+
             if (existing is not null)
             {
                 var updated = normalized with { QuantityOnHand = existing.QuantityOnHand };

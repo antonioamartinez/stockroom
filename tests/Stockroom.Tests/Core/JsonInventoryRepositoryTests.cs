@@ -92,10 +92,26 @@ public sealed class JsonInventoryRepositoryTests : IDisposable
         }
 
         var results = await Task.WhenAll(stores.Select((store, n) =>
-            Task.Run(() => store.SaveItemAsync(TestData.Item(sku: "BOLT-M6", name: $"Bolt from store {n}")))));
+            Task.Run(() => store.SaveItemAsync(TestData.Item(sku: "BOLT-M6", name: $"Bolt from store {n}"), isNew: true))));
 
         Assert.Single(results, r => r.Succeeded);
         Assert.Single(await new JsonInventoryRepository(FilePath).GetItemsAsync());
+    }
+
+    [Fact]
+    public async Task Saving_an_edit_does_not_bring_back_an_item_another_store_deleted()
+    {
+        var item = TestData.Item(quantity: 8);
+        var editing = new InventoryService(new JsonInventoryRepository(FilePath), new FixedTimeProvider());
+        var deleting = new InventoryService(new JsonInventoryRepository(FilePath), new FixedTimeProvider());
+        await editing.SaveItemAsync(item, isNew: true);
+        await editing.GetItemAsync(item.Id);
+
+        await deleting.DeleteItemAsync(item.Id);
+        var result = await editing.SaveItemAsync(item with { Name = "Renamed" }, isNew: false);
+
+        Assert.False(result.Succeeded);
+        Assert.Empty(await new JsonInventoryRepository(FilePath).GetItemsAsync());
     }
 
     [Fact]
@@ -118,7 +134,7 @@ public sealed class JsonInventoryRepositoryTests : IDisposable
     {
         for (var i = 0; i < 30; i++)
         {
-            var result = await inventory.SaveItemAsync(TestData.Item(sku: $"{prefix}-{i}", name: $"Item {prefix}{i}"));
+            var result = await inventory.SaveItemAsync(TestData.Item(sku: $"{prefix}-{i}", name: $"Item {prefix}{i}"), isNew: true);
             Assert.True(result.Succeeded, result.Error);
         }
     }

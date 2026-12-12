@@ -5,9 +5,11 @@ namespace Stockroom.Core.Persistence;
 /// <summary>
 /// Stores the inventory as one JSON file that several processes can share. Every read and write
 /// holds an exclusive lock on a lock file next to the data file and reloads the document under it,
-/// so a check such as a unique SKU always sees the latest stored state and two processes can't
-/// overwrite each other's changes. Writes go to a temporary file that then replaces the real one,
-/// so a crash mid-write leaves the previous file intact instead of a truncated one.
+/// so a check such as a unique SKU always sees the latest stored state and a write from one process
+/// never drops another process's changes to other items. Edits to the same item are not merged: if
+/// two processes save changes to one item's details, the last save wins. Writes go to a temporary
+/// file that then replaces the real one, so a crash mid-write leaves the previous file intact
+/// instead of a truncated one.
 /// </summary>
 public sealed class JsonInventoryRepository : DocumentInventoryRepository
 {

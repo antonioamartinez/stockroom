@@ -37,7 +37,7 @@ for (var i = 0; i < Math.Max(ownItems, contested); i++)
 {
     if (i < ownItems)
     {
-        var own = await inventory.SaveItemAsync(new InventoryItem { Sku = $"{writer}-{i}", Name = $"{writer} item {i}", QuantityOnHand = 1 });
+        var own = await inventory.SaveItemAsync(new InventoryItem { Sku = $"{writer}-{i}", Name = $"{writer} item {i}", QuantityOnHand = 1 }, isNew: true);
         if (!own.Succeeded)
         {
             Console.Error.WriteLine($"Saving {writer}-{i} failed: {own.Error}");
@@ -47,7 +47,7 @@ for (var i = 0; i < Math.Max(ownItems, contested); i++)
 
     if (i < contested)
     {
-        var shared = await inventory.SaveItemAsync(new InventoryItem { Sku = $"SHARED-{i}", Name = $"Claimed by {writer}" });
+        var shared = await inventory.SaveItemAsync(new InventoryItem { Sku = $"SHARED-{i}", Name = $"Claimed by {writer}" }, isNew: true);
         if (shared.Succeeded)
         {
             claimed++;
