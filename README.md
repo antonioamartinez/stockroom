@@ -21,7 +21,7 @@ The component diagram and the decision records are in [docs/architecture.md](doc
 
 ## Testing
 
-`Stockroom.Tests` has 67 xUnit tests covering the stock rules, the JSON store, the MVVM toolkit, navigation and every view model. View model tests build the same service container the app builds, through the same `AddStockroomViewModels` registration, with the file store, clock and dialogs swapped for an in-memory repository, a fixed clock and a fake that records what it was asked. They drive the app through navigation the way a user would and assert on what the user would see: field errors, command availability, confirmations asked, data stored.
+`Stockroom.Tests` has 72 xUnit tests covering the stock rules, the JSON store, the MVVM toolkit, navigation, every view model and the app's `--data-file` option. View model tests build the same service container the app builds, through the same `AddStockroomViewModels` registration, with the file store, clock and dialogs swapped for an in-memory repository, a fixed clock and a fake that records what it was asked. They drive the app through navigation the way a user would and assert on what the user would see: field errors, command availability, confirmations asked, data stored.
 
 GitHub Actions builds the whole solution in Release on `ubuntu-latest` and `windows-latest`, the WPF app included (its XAML resources and `Program.cs` compile on Linux through `EnableWindowsTargeting`), then runs the tests. On the Windows runner `Stockroom.UiTests` also starts the real `Stockroom.Wpf.exe` and drives it with FlaUI over Windows UI Automation: it opens on the dashboard and seeds sample data on first run, lists stored items, adds an item through the editor and checks the file, and filters by search text and by the low stock box. Each test runs the app on its own temporary data file through `--data-file`. On Linux the project still builds but is not a test project, so `dotnet test` prints that it was skipped. The build fails on any failing test on either runner, and on any compiler warning, because `Directory.Build.props` sets `TreatWarningsAsErrors` with nullable reference types on. The test container is built with `ValidateOnBuild`, so a view model with a dependency nobody registered fails the test run before it can fail at startup. The Ubuntu leg shows the store and view model tests need nothing from Windows.
 
@@ -33,7 +33,7 @@ The app needs Windows and the .NET 10 SDK.
 dotnet run --project src/Stockroom.Wpf
 ```
 
-Data lives in `%LOCALAPPDATA%\Stockroom\inventory.json`. The first run adds a few sample items. Delete the file to start again, or pass `--data-file <path>` to use another file.
+Data lives in `%LOCALAPPDATA%\Stockroom\inventory.json`. The first run adds a few sample items. Delete the file to start again, or pass `--data-file <path>` to use another file. `--data-file` with no path after it stops the app with an error instead of falling back to the default file.
 
 The tests run on Windows, Linux or macOS:
 
@@ -90,7 +90,7 @@ A new form opens without errors. Fields are checked as they change, and untouche
 - The file store is single-user. The unique SKU check reads then writes, which is fine for one desktop process and wrong for several.
 - Filtering clears and refills an `ObservableCollection`. That is fine for hundreds of items. For tens of thousands I would swap the collection in one change and rely on the grid's row virtualisation.
 - There is no undo and no import or export.
-- The UI tests cover opening the app, adding an item and filtering. The editor's stock panel, the dashboard's low stock list and the back button are only covered by view model tests.
+- The UI tests cover only opening the app, adding an item and filtering. Everything else on screen is covered by view model tests alone, which never load the XAML.
 
 ## License
 
