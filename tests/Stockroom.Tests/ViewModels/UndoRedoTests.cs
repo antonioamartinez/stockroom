@@ -199,7 +199,7 @@ public class UndoRedoTests
         var list = await app.NavigateToAsync<ItemListViewModel>();
         list.SelectedItem = list.Items.Single(i => i.Sku == "TAPE-BLU");
         await list.DeleteCommand.ExecuteAsync();
-        await app.Inventory.SaveItemAsync(TestData.Item(sku: "TAPE-BLU", name: "Blue tape, new supplier"));
+        await app.Inventory.SaveItemAsync(TestData.Item(sku: "TAPE-BLU", name: "Blue tape, new supplier"), isNew: true);
 
         await list.UndoCommand.ExecuteAsync();
 

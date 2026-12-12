@@ -5,6 +5,7 @@
     <Project Path="src/Stockroom.Wpf/Stockroom.Wpf.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Stockroom.StoreWriter/Stockroom.StoreWriter.csproj" />
     <Project Path="tests/Stockroom.Tests/Stockroom.Tests.csproj" />
   </Folder>
 </Solution>

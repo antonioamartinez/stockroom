@@ -70,18 +70,12 @@ public sealed class InventoryService(IInventoryRepository repository, TimeProvid
     /// stored quantity is kept: quantity only changes through <see cref="AdjustStockAsync"/>.
     /// A new item's starting quantity is recorded as an opening-balance movement. The SKU check and
     /// the save happen as one step, so two saves at once can't both claim the same SKU.
+    /// <paramref name="isNew"/> says whether the caller is creating the item or updating one it
+    /// loaded. An update fails if the item is gone (another process may have deleted it), instead
+    /// of creating it again with no quantity and no history.
     /// </summary>
-    public Task<OperationResult<InventoryItem>> SaveItemAsync(InventoryItem item, CancellationToken cancellationToken = default) =>
-        SaveAsync(item, mustExist: false, cancellationToken);
-
-    /// <summary>
-    /// Like <see cref="SaveItemAsync"/> for an item that must already exist. Fails instead of
-    /// creating it again if it was deleted in the meantime.
-    /// </summary>
-    public Task<OperationResult<InventoryItem>> UpdateItemAsync(InventoryItem item, CancellationToken cancellationToken = default) =>
-        SaveAsync(item, mustExist: true, cancellationToken);
-
-    private Task<OperationResult<InventoryItem>> SaveAsync(InventoryItem item, bool mustExist, CancellationToken cancellationToken)
+    public Task<OperationResult<InventoryItem>> SaveItemAsync(
+        InventoryItem item, bool isNew, CancellationToken cancellationToken = default)
     {
         var normalized = item with { Sku = item.Sku.Trim(), Name = item.Name.Trim(), Category = item.Category.Trim() };
 
@@ -94,15 +88,15 @@ public sealed class InventoryService(IInventoryRepository repository, TimeProvid
             }
 
             var existing = items.FirstOrDefault(i => i.Id == normalized.Id);
+            if (!isNew && existing is null)
+            {
+                return Unchanged(OperationResult<InventoryItem>.Fail("This item no longer exists."));
+            }
+
             if (existing is not null)
             {
                 var updated = normalized with { QuantityOnHand = existing.QuantityOnHand };
                 return new ItemChange<OperationResult<InventoryItem>>(OperationResult<InventoryItem>.Ok(updated), updated);
-            }
-
-            if (mustExist)
-            {
-                return Unchanged(OperationResult<InventoryItem>.Fail("This item no longer exists."));
             }
 
             if (normalized.QuantityOnHand < 0)
@@ -117,6 +111,13 @@ public sealed class InventoryService(IInventoryRepository repository, TimeProvid
             return new ItemChange<OperationResult<InventoryItem>>(OperationResult<InventoryItem>.Ok(normalized), normalized, opening);
         }, cancellationToken);
     }
+
+    /// <summary>
+    /// Like <see cref="SaveItemAsync"/> for an item that must already exist. Fails instead of
+    /// creating it again if it was deleted in the meantime.
+    /// </summary>
+    public Task<OperationResult<InventoryItem>> UpdateItemAsync(InventoryItem item, CancellationToken cancellationToken = default) =>
+        SaveItemAsync(item, isNew: false, cancellationToken);
 
     /// <summary>
     /// Receives (positive <paramref name="quantityChange"/>) or issues (negative) stock and records

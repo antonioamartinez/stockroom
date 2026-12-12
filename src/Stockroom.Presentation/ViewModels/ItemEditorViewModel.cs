@@ -250,7 +250,7 @@ public sealed class ItemEditorViewModel : ValidatableObject, INavigationAware, I
             QuantityOnHand = IsNew ? openingQuantity : 0,
         };
 
-        var result = await _inventory.SaveItemAsync(item);
+        var result = await _inventory.SaveItemAsync(item, IsNew);
         if (!result.Succeeded)
         {
             ShowSaveError(result);
