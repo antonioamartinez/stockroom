@@ -1,5 +1,6 @@
 using Stockroom.Core.Models;
 using Stockroom.Core.Persistence;
+using Stockroom.Core.Transfer;
 
 namespace Stockroom.Core.Services;
 
@@ -35,40 +36,130 @@ public sealed class InventoryService(IInventoryRepository repository, TimeProvid
     public Task<OperationResult<InventoryItem>> SaveItemAsync(
         InventoryItem item, bool isNew, CancellationToken cancellationToken = default)
     {
-        var normalized = item with { Sku = item.Sku.Trim(), Name = item.Name.Trim(), Category = item.Category.Trim() };
-
-        return repository.UpdateAsync(items =>
-        {
-            if (items.Any(i => i.Id != normalized.Id && string.Equals(i.Sku, normalized.Sku, StringComparison.OrdinalIgnoreCase)))
-            {
-                return Unchanged(OperationResult<InventoryItem>.Fail(
-                    $"SKU {normalized.Sku} is already used by another item.", nameof(InventoryItem.Sku)));
-            }
-
-            var existing = items.FirstOrDefault(i => i.Id == normalized.Id);
-            if (!isNew && existing is null)
-            {
-                return Unchanged(OperationResult<InventoryItem>.Fail("This item no longer exists."));
-            }
-
-            if (existing is not null)
-            {
-                var updated = normalized with { QuantityOnHand = existing.QuantityOnHand };
-                return new ItemChange<OperationResult<InventoryItem>>(OperationResult<InventoryItem>.Ok(updated), updated);
-            }
-
-            if (normalized.QuantityOnHand < 0)
-            {
-                return Unchanged(OperationResult<InventoryItem>.Fail(
-                    "Starting quantity cannot be negative.", nameof(InventoryItem.QuantityOnHand)));
-            }
-
-            var opening = normalized.QuantityOnHand > 0
-                ? new StockMovement(normalized.Id, normalized.QuantityOnHand, OpeningBalanceReason, clock.GetUtcNow())
-                : null;
-            return new ItemChange<OperationResult<InventoryItem>>(OperationResult<InventoryItem>.Ok(normalized), normalized, opening);
-        }, cancellationToken);
+        var normalized = Normalize(item);
+        return repository.UpdateAsync(items => PlanSave(items, normalized, isNew), cancellationToken);
     }
+
+    private static InventoryItem Normalize(InventoryItem item) =>
+        item with { Sku = item.Sku.Trim(), Name = item.Name.Trim(), Category = item.Category.Trim() };
+
+    /// <summary>The checks and changes behind <see cref="SaveItemAsync"/>, against the given items.</summary>
+    private ItemChange<OperationResult<InventoryItem>> PlanSave(
+        IReadOnlyList<InventoryItem> items, InventoryItem normalized, bool isNew)
+    {
+        if (items.Any(i => i.Id != normalized.Id && string.Equals(i.Sku, normalized.Sku, StringComparison.OrdinalIgnoreCase)))
+        {
+            return Unchanged(OperationResult<InventoryItem>.Fail(
+                $"SKU {normalized.Sku} is already used by another item.", nameof(InventoryItem.Sku)));
+        }
+
+        var existing = items.FirstOrDefault(i => i.Id == normalized.Id);
+        if (!isNew && existing is null)
+        {
+            return Unchanged(OperationResult<InventoryItem>.Fail("This item no longer exists."));
+        }
+
+        if (existing is not null)
+        {
+            var updated = normalized with { QuantityOnHand = existing.QuantityOnHand };
+            return new ItemChange<OperationResult<InventoryItem>>(OperationResult<InventoryItem>.Ok(updated), updated);
+        }
+
+        if (normalized.QuantityOnHand < 0)
+        {
+            return Unchanged(OperationResult<InventoryItem>.Fail(
+                "Starting quantity cannot be negative.", nameof(InventoryItem.QuantityOnHand)));
+        }
+
+        var opening = normalized.QuantityOnHand > 0
+            ? new StockMovement(normalized.Id, normalized.QuantityOnHand, OpeningBalanceReason, clock.GetUtcNow())
+            : null;
+        return new ItemChange<OperationResult<InventoryItem>>(OperationResult<InventoryItem>.Ok(normalized), normalized, opening);
+    }
+
+    /// <summary>
+    /// Adds the records as new items, each with its quantity as an opening balance, by the same rules
+    /// as the editor's save. A record whose SKU is already stored is skipped or updates that item's
+    /// details, as <paramref name="existing"/> says; its quantity is never changed by an import.
+    /// Records should come from a file read without errors. A row that still breaks a rule, for
+    /// example because another process took the SKU a moment earlier, is reported in
+    /// <see cref="ImportSummary.Failed"/> and the rest carry on. Every row is checked and saved in
+    /// one write, so an error while writing, such as a full disk, saves none of them.
+    /// </summary>
+    public Task<ImportSummary> ImportAsync(
+        IReadOnlyList<ItemRecord> records, ExistingSkuHandling existing, CancellationToken cancellationToken = default) =>
+        repository.UpdateAsync(items =>
+        {
+            // The store as it will be once the rows so far are applied, so later rows are checked against earlier ones.
+            var working = items.ToList();
+            var changed = new Dictionary<Guid, InventoryItem>();
+            var movements = new List<StockMovement>();
+            int added = 0, updated = 0, skipped = 0;
+            var failed = new List<string>();
+
+            foreach (var record in records)
+            {
+                var current = working.FirstOrDefault(i => string.Equals(i.Sku, record.Sku, StringComparison.OrdinalIgnoreCase));
+                InventoryItem item;
+                if (current is not null)
+                {
+                    if (existing == ExistingSkuHandling.Skip)
+                    {
+                        skipped++;
+                        continue;
+                    }
+
+                    item = current with
+                    {
+                        Name = record.Name,
+                        Category = record.Category,
+                        ReorderLevel = record.ReorderLevel,
+                        UnitCost = record.UnitCost,
+                    };
+                }
+                else
+                {
+                    item = new InventoryItem
+                    {
+                        Sku = record.Sku,
+                        Name = record.Name,
+                        Category = record.Category,
+                        QuantityOnHand = record.QuantityOnHand,
+                        ReorderLevel = record.ReorderLevel,
+                        UnitCost = record.UnitCost,
+                    };
+                }
+
+                var change = PlanSave(working, Normalize(item), isNew: current is null);
+                if (!change.Result.Succeeded)
+                {
+                    failed.Add($"{record.Sku}: {change.Result.Error}");
+                    continue;
+                }
+
+                var saved = change.Item!;
+                var index = working.FindIndex(i => i.Id == saved.Id);
+                if (index >= 0)
+                {
+                    working[index] = saved;
+                    updated++;
+                }
+                else
+                {
+                    working.Add(saved);
+                    added++;
+                }
+
+                changed[saved.Id] = saved;
+                if (change.Movement is not null)
+                {
+                    movements.Add(change.Movement);
+                }
+            }
+
+            var summary = new ImportSummary(added, updated, skipped, failed);
+            return new ItemChange<ImportSummary>(summary) { MoreItems = [.. changed.Values], MoreMovements = movements };
+        }, cancellationToken);
 
     /// <summary>
     /// Receives (positive <paramref name="quantityChange"/>) or issues (negative) stock and records
