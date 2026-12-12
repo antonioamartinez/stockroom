@@ -13,10 +13,6 @@ namespace Stockroom.Presentation.ViewModels;
 /// </summary>
 public sealed class ItemEditorViewModel : ValidatableObject, INavigationAware, INavigationGuard
 {
-    private const int MaxSkuLength = 20;
-    private const int MaxNameLength = 80;
-    private const int MaxCategoryLength = 40;
-
     private readonly InventoryService _inventory;
     private readonly INavigationService _navigation;
     private readonly IDialogService _dialogs;
@@ -182,9 +178,9 @@ public sealed class ItemEditorViewModel : ValidatableObject, INavigationAware, I
     {
         var error = propertyName switch
         {
-            nameof(Sku) => ValidateSku(Sku),
-            nameof(Name) => ValidateText(Name, "Name", MaxNameLength, required: true),
-            nameof(Category) => ValidateText(Category, "Category", MaxCategoryLength, required: false),
+            nameof(Sku) => ItemRules.CheckSku(Sku),
+            nameof(Name) => ItemRules.CheckName(Name),
+            nameof(Category) => ItemRules.CheckCategory(Category),
             nameof(ReorderLevel) => ValidateWholeNumber(ReorderLevel),
             nameof(UnitCost) => InputParsing.TryParseAmount(UnitCost, out var cost) && cost >= 0
                 ? null
@@ -202,21 +198,6 @@ public sealed class ItemEditorViewModel : ValidatableObject, INavigationAware, I
         {
             Validate(property);
         }
-    }
-
-    private static string? ValidateSku(string sku) =>
-        ValidateText(sku, "SKU", MaxSkuLength, required: true)
-        ?? (sku.Trim().All(c => char.IsAsciiLetterOrDigit(c) || c == '-') ? null : "SKU can only contain letters, digits and dashes.");
-
-    private static string? ValidateText(string value, string label, int maxLength, bool required)
-    {
-        var trimmed = value.Trim();
-        if (required && trimmed.Length == 0)
-        {
-            return $"{label} is required.";
-        }
-
-        return trimmed.Length > maxLength ? $"{label} must be {maxLength} characters or fewer." : null;
     }
 
     private static string? ValidateWholeNumber(string text) =>

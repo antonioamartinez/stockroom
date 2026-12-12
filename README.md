@@ -21,7 +21,7 @@ The component diagram and the decision records are in [docs/architecture.md](doc
 
 ## Testing
 
-`Stockroom.Tests` has 67 xUnit tests covering the stock rules, the JSON store, the MVVM toolkit, navigation and every view model. View model tests build the same service container the app builds, through the same `AddStockroomViewModels` registration, with the file store, clock and dialogs swapped for an in-memory repository, a fixed clock and a fake that records what it was asked. They drive the app through navigation the way a user would and assert on what the user would see: field errors, command availability, confirmations asked, data stored.
+`Stockroom.Tests` has 102 xUnit tests covering the stock rules, the JSON store, CSV and JSON import and export, the MVVM toolkit, navigation and every view model. View model tests build the same service container the app builds, through the same `AddStockroomViewModels` registration, with the file store, clock and dialogs swapped for an in-memory repository, a fixed clock and a fake that records what it was asked. They drive the app through navigation the way a user would and assert on what the user would see: field errors, command availability, confirmations asked, data stored.
 
 GitHub Actions builds the whole solution in Release on `ubuntu-latest` and `windows-latest`, the WPF app included (its XAML resources and `Program.cs` compile on Linux through `EnableWindowsTargeting`), then runs the tests. The build fails on any failing test on either runner, and on any compiler warning, because `Directory.Build.props` sets `TreatWarningsAsErrors` with nullable reference types on. The test container is built with `ValidateOnBuild`, so a view model with a dependency nobody registered fails the test run before it can fail at startup. The Ubuntu leg shows the tests need nothing from Windows.
 
@@ -45,7 +45,7 @@ dotnet test
 
 | Project | Target | What it holds |
 | --- | --- | --- |
-| `Stockroom.Core` | `net10.0` | The item and stock movement records, the business rules in `InventoryService`, and an in-memory and a JSON file repository. No UI, no packages. |
+| `Stockroom.Core` | `net10.0` | The item and stock movement records, the business rules in `InventoryService` and `ItemRules`, an in-memory and a JSON file repository, and CSV and JSON import and export under `Transfer/`. No UI, no packages. |
 | `Stockroom.Presentation` | `net10.0` | The MVVM toolkit (`Mvvm/`), navigation, the dialog interface and every view model. It cannot reference WPF, which is the point. |
 | `Stockroom.Wpf` | `net10.0-windows` | XAML, the composition root in `Program.cs`, and the WPF implementation of the dialog service. |
 | `Stockroom.Tests` | `net10.0` | xUnit tests for the rules, the file store, the toolkit, navigation and the view models. |
@@ -80,6 +80,8 @@ A new form opens without errors. Fields are checked as they change, and untouche
 
 **Expected failures are results, exceptions are for the unexpected.** Issuing more stock than is on hand returns a failed `OperationResult`. A disk error throws, and the command's error handler reports it.
 
+**Import checks the whole file before it saves anything.** The Items page imports and exports CSV or JSON, chosen by file extension, with the columns `Sku, Name, Category, QuantityOnHand, ReorderLevel, UnitCost` (camelCase properties in JSON). Rows go through the same `ItemRules` as the editor, plus a check that no SKU appears twice in the file. If any row fails, the dialog lists the problems with line or item numbers and nothing is imported. A SKU that is already stored is either skipped or has its details updated, and the user picks which; an import never changes the quantity of an existing item, and a new item's quantity is recorded as its opening balance. Numbers are written and read with a dot for decimals on every machine. CSV cells starting with `=`, `+`, `-` or `@` are written with a leading apostrophe so a spreadsheet does not run them as formulas, and import strips it again. Export always writes every item, whatever the filter shows.
+
 **Items are immutable records.** Lists bind straight to `InventoryItem` because nothing can change one in place. Edits go through the editor view model and a `with` expression.
 
 **A failed write drops the cache.** If persisting fails, the repository discards its in-memory copy so the next read reloads from disk instead of serving data that was never stored.
@@ -88,7 +90,7 @@ A new form opens without errors. Fields are checked as they change, and untouche
 
 - The file store is single-user. The unique SKU check reads then writes, which is fine for one desktop process and wrong for several.
 - Filtering clears and refills an `ObservableCollection`. That is fine for hundreds of items. For tens of thousands I would swap the collection in one change and rely on the grid's row virtualisation.
-- There is no undo, no import or export, and no UI automation tests. View model tests cover the behaviour; nothing checks the XAML at runtime except running the app.
+- There is no undo and no UI automation tests. View model tests cover the behaviour; nothing checks the XAML at runtime except running the app.
 
 ## License
 

@@ -1,5 +1,6 @@
 using Stockroom.Core.Models;
 using Stockroom.Core.Persistence;
+using Stockroom.Core.Transfer;
 
 namespace Stockroom.Core.Services;
 
@@ -59,6 +60,72 @@ public sealed class InventoryService(IInventoryRepository repository, TimeProvid
                 : null;
             return new ItemChange<OperationResult<InventoryItem>>(OperationResult<InventoryItem>.Ok(normalized), normalized, opening);
         }, cancellationToken);
+    }
+
+    /// <summary>
+    /// Adds the records as new items, each with its quantity as an opening balance, through the same
+    /// save as the editor. A record whose SKU is already stored is skipped or updates that item's
+    /// details, as <paramref name="existing"/> says; its quantity is never changed by an import.
+    /// Records should come from a file read without errors. A row that still fails to save, for
+    /// example because another process took the SKU a moment earlier, is reported in
+    /// <see cref="ImportSummary.Failed"/> and the rest carry on.
+    /// </summary>
+    public async Task<ImportSummary> ImportAsync(
+        IReadOnlyList<ItemRecord> records, ExistingSkuHandling existing, CancellationToken cancellationToken = default)
+    {
+        var stored = (await repository.GetItemsAsync(cancellationToken).ConfigureAwait(false))
+            .ToDictionary(i => i.Sku, StringComparer.OrdinalIgnoreCase);
+        int added = 0, updated = 0, skipped = 0;
+        var failed = new List<string>();
+
+        foreach (var record in records)
+        {
+            InventoryItem item;
+            if (stored.TryGetValue(record.Sku, out var current))
+            {
+                if (existing == ExistingSkuHandling.Skip)
+                {
+                    skipped++;
+                    continue;
+                }
+
+                item = current with
+                {
+                    Name = record.Name,
+                    Category = record.Category,
+                    ReorderLevel = record.ReorderLevel,
+                    UnitCost = record.UnitCost,
+                };
+            }
+            else
+            {
+                item = new InventoryItem
+                {
+                    Sku = record.Sku,
+                    Name = record.Name,
+                    Category = record.Category,
+                    QuantityOnHand = record.QuantityOnHand,
+                    ReorderLevel = record.ReorderLevel,
+                    UnitCost = record.UnitCost,
+                };
+            }
+
+            var result = await SaveItemAsync(item, cancellationToken).ConfigureAwait(false);
+            if (!result.Succeeded)
+            {
+                failed.Add($"{record.Sku}: {result.Error}");
+            }
+            else if (current is null)
+            {
+                added++;
+            }
+            else
+            {
+                updated++;
+            }
+        }
+
+        return new ImportSummary(added, updated, skipped, failed);
     }
 
     /// <summary>
