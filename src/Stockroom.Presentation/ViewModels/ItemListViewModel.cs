@@ -1,5 +1,6 @@
 using Stockroom.Core.Models;
 using Stockroom.Core.Services;
+using Stockroom.Core.Transfer;
 using Stockroom.Presentation.Mvvm;
 using Stockroom.Presentation.Navigation;
 using Stockroom.Presentation.Services;
@@ -13,6 +14,8 @@ namespace Stockroom.Presentation.ViewModels;
 /// </summary>
 public sealed class ItemListViewModel : ObservableObject, INavigationAware
 {
+    private const string FileFilter = "CSV file (*.csv)|*.csv|JSON file (*.json)|*.json";
+
     private readonly InventoryService _inventory;
     private readonly INavigationService _navigation;
     private readonly IDialogService _dialogs;
@@ -34,6 +37,8 @@ public sealed class ItemListViewModel : ObservableObject, INavigationAware
         DeleteCommand = new AsyncRelayCommand(DeleteSelectedAsync, () => SelectedItem is not null, onError);
         RefreshCommand = new AsyncRelayCommand(LoadAsync, onError: onError);
         ClearSearchCommand = new RelayCommand(() => SearchText = "");
+        ImportCommand = new AsyncRelayCommand(ImportAsync, onError: onError);
+        ExportCommand = new AsyncRelayCommand(ExportAsync, onError: onError);
     }
 
     /// <summary>The items that pass the filter. Replaced, never changed in place.</summary>
@@ -92,6 +97,12 @@ public sealed class ItemListViewModel : ObservableObject, INavigationAware
 
     public RelayCommand ClearSearchCommand { get; }
 
+    /// <summary>Adds items from a CSV or JSON file. Nothing is imported if any row is invalid.</summary>
+    public AsyncRelayCommand ImportCommand { get; }
+
+    /// <summary>Writes every item, not just the filtered ones, to a CSV or JSON file.</summary>
+    public AsyncRelayCommand ExportCommand { get; }
+
     public Task OnNavigatedToAsync(object? parameter) => LoadAsync();
 
     private async Task LoadAsync()
@@ -115,6 +126,85 @@ public sealed class ItemListViewModel : ObservableObject, INavigationAware
         || item.Sku.Contains(search, StringComparison.OrdinalIgnoreCase)
         || item.Name.Contains(search, StringComparison.OrdinalIgnoreCase)
         || item.Category.Contains(search, StringComparison.OrdinalIgnoreCase);
+
+    private async Task ImportAsync()
+    {
+        if (_dialogs.ChooseFileToOpen("Import items", "Item files (*.csv;*.json)|*.csv;*.json|" + FileFilter) is not { } path)
+        {
+            return;
+        }
+
+        var contents = await ItemFile.ReadAsync(path);
+        if (!contents.IsValid)
+        {
+            _dialogs.ShowError("Nothing was imported", "Fix these problems in the file and import it again:\n\n" + Summarize(contents.Errors));
+            return;
+        }
+
+        if (contents.Records.Count == 0)
+        {
+            _dialogs.ShowMessage("Nothing to import", "The file has a header but no items.");
+            return;
+        }
+
+        var stored = (await _inventory.GetItemsAsync()).Select(i => i.Sku).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var clashes = contents.Records.Where(r => stored.Contains(r.Sku)).Select(r => r.Sku).ToList();
+        var handling = ExistingSkuHandling.Skip;
+        if (clashes.Count > 0 && _dialogs.Confirm(
+                "Some SKUs already exist",
+                $"{clashes.Count} of the {contents.Records.Count} items in the file use SKUs that are already in the stockroom: "
+                + $"{Summarize(clashes, separator: ", ")}.\n\nUpdate those items' name, category, reorder level and unit cost from the file? "
+                + "Choose No to leave them as they are. Quantities on hand are never changed by an import."))
+        {
+            handling = ExistingSkuHandling.UpdateDetails;
+        }
+
+        ImportSummary summary;
+        try
+        {
+            summary = await _inventory.ImportAsync(contents.Records, handling);
+        }
+        finally
+        {
+            await LoadAsync();
+        }
+
+        var report = $"Added {summary.Added}, updated {summary.Updated}, skipped {summary.Skipped}.";
+        if (summary.Failed.Count > 0)
+        {
+            _dialogs.ShowError("Some items were not imported", report + "\n\nThese could not be saved:\n\n" + Summarize(summary.Failed));
+        }
+        else
+        {
+            _dialogs.ShowMessage("Import finished", report);
+        }
+    }
+
+    private async Task ExportAsync()
+    {
+        if (_dialogs.ChooseFileToSave("Export items", FileFilter, "stockroom-items.csv") is not { } path)
+        {
+            return;
+        }
+
+        if (!ItemFile.IsSupported(path))
+        {
+            _dialogs.ShowError("Could not export", ItemFile.UnsupportedFormatMessage);
+            return;
+        }
+
+        var items = await _inventory.GetItemsAsync();
+        await ItemFile.WriteAsync(path, items);
+        _dialogs.ShowMessage("Export finished", $"Wrote {items.Count} items to {path}.");
+    }
+
+    /// <summary>The first ten lines and a count of the rest, so a bad file can't produce a dialog taller than the screen.</summary>
+    private static string Summarize(IReadOnlyList<string> lines, string separator = "\n")
+    {
+        const int Shown = 10;
+        var text = string.Join(separator, lines.Take(Shown));
+        return lines.Count > Shown ? $"{text}{separator}and {lines.Count - Shown} more" : text;
+    }
 
     private Task EditSelectedAsync() =>
         SelectedItem is { } item

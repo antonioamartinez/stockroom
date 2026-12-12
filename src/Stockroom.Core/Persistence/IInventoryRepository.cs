@@ -27,6 +27,14 @@ public interface IInventoryRepository
 
 /// <summary>
 /// What <see cref="IInventoryRepository.UpdateAsync{T}"/> should save. A null
-/// <paramref name="Item"/> saves nothing and just returns <paramref name="Result"/>.
+/// <paramref name="Item"/> with no <see cref="MoreItems"/> saves nothing and just returns
+/// <paramref name="Result"/>.
 /// </summary>
-public sealed record ItemChange<T>(T Result, InventoryItem? Item = null, StockMovement? Movement = null);
+public sealed record ItemChange<T>(T Result, InventoryItem? Item = null, StockMovement? Movement = null)
+{
+    /// <summary>Further items to save in the same write, such as the rest of an import.</summary>
+    public IReadOnlyList<InventoryItem> MoreItems { get; init; } = [];
+
+    /// <summary>Further movements to record in the same write.</summary>
+    public IReadOnlyList<StockMovement> MoreMovements { get; init; } = [];
+}

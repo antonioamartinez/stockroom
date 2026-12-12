@@ -1,9 +1,10 @@
 using System.Windows;
+using Microsoft.Win32;
 using Stockroom.Presentation.Services;
 
 namespace Stockroom.Wpf.Services;
 
-/// <summary>The real dialogs, owned by the main window so they stay on top of it.</summary>
+/// <summary>The real message boxes and file dialogs, owned by the main window so they stay on top of it.</summary>
 internal sealed class MessageBoxDialogService : IDialogService
 {
     public bool Confirm(string title, string message) =>
@@ -11,6 +12,21 @@ internal sealed class MessageBoxDialogService : IDialogService
 
     public void ShowError(string title, string message) =>
         Show(message, title, MessageBoxButton.OK, MessageBoxImage.Error, MessageBoxResult.OK);
+
+    public void ShowMessage(string title, string message) =>
+        Show(message, title, MessageBoxButton.OK, MessageBoxImage.Information, MessageBoxResult.OK);
+
+    public string? ChooseFileToOpen(string title, string filter)
+    {
+        var dialog = new OpenFileDialog { Title = title, Filter = filter, CheckFileExists = true };
+        return dialog.ShowDialog(Application.Current?.MainWindow) == true ? dialog.FileName : null;
+    }
+
+    public string? ChooseFileToSave(string title, string filter, string suggestedName)
+    {
+        var dialog = new SaveFileDialog { Title = title, Filter = filter, FileName = suggestedName, AddExtension = true };
+        return dialog.ShowDialog(Application.Current?.MainWindow) == true ? dialog.FileName : null;
+    }
 
     private static MessageBoxResult Show(
         string message, string title, MessageBoxButton buttons, MessageBoxImage image, MessageBoxResult defaultResult)

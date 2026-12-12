@@ -45,7 +45,7 @@ dotnet test
 
 | Project | Target | What it holds |
 | --- | --- | --- |
-| `Stockroom.Core` | `net10.0` | The item and stock movement records, the business rules in `InventoryService`, and an in-memory and a JSON file repository. No UI, no packages. |
+| `Stockroom.Core` | `net10.0` | The item and stock movement records, the business rules in `InventoryService` and `ItemRules`, an in-memory and a JSON file repository, and CSV and JSON import and export under `Transfer/`. No UI, no packages. |
 | `Stockroom.Presentation` | `net10.0` | The MVVM toolkit (`Mvvm/`), navigation, the dialog interface and every view model. It cannot reference WPF, which is the point. |
 | `Stockroom.Wpf` | `net10.0-windows` | XAML, the composition root in `Program.cs`, and the WPF implementation of the dialog service. |
 | `Stockroom.Tests` | `net10.0` | xUnit tests for the rules, the file store, the toolkit, navigation and the view models. |

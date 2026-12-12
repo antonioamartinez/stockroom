@@ -71,16 +71,27 @@ public abstract class DocumentInventoryRepository : IInventoryRepository
             using var storeLock = await AcquireStoreLockAsync(cancellationToken).ConfigureAwait(false);
             var document = await CurrentDocumentAsync(cancellationToken).ConfigureAwait(false);
             var change = decide(document.Items.AsReadOnly());
-            if (change.Item is null)
+            if (change.Item is null && change.MoreItems.Count == 0)
             {
                 return change.Result;
             }
 
-            Upsert(document, change.Item);
+            if (change.Item is not null)
+            {
+                Upsert(document, change.Item);
+            }
+
+            foreach (var item in change.MoreItems)
+            {
+                Upsert(document, item);
+            }
+
             if (change.Movement is not null)
             {
                 document.Movements.Add(change.Movement);
             }
+
+            document.Movements.AddRange(change.MoreMovements);
 
             await PersistOrForgetAsync(document, cancellationToken).ConfigureAwait(false);
             return change.Result;
