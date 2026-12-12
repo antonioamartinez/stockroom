@@ -17,6 +17,33 @@ public class CommandLineTests
     }
 
     [Theory]
+    [InlineData("--Data-File")]
+    [InlineData("--DATA-FILE")]
+    public void The_data_file_option_ignores_case(string option)
+    {
+        Assert.Equal(Path.GetFullPath("test.json"), CommandLine.DataFile([option, "test.json"]));
+    }
+
+    [Theory]
+    [InlineData("--data-file=x.json")]
+    [InlineData("--data-file=C:\\x.json")]
+    [InlineData("--Data-File=x.json")]
+    [InlineData("--data-file:x.json")]
+    [InlineData("--data-files")]
+    public void A_data_file_option_written_another_way_fails_instead_of_using_the_real_file(string option)
+    {
+        var error = Assert.Throws<ArgumentException>(() => CommandLine.DataFile([option]));
+        Assert.Contains($"{option} is not an option", error.Message);
+    }
+
+    [Fact]
+    public void A_misspelt_data_file_option_fails_even_next_to_a_correct_one()
+    {
+        var error = Assert.Throws<ArgumentException>(() => CommandLine.DataFile(["--data-file", "a.json", "--data-file=b.json"]));
+        Assert.Contains("--data-file=b.json is not an option", error.Message);
+    }
+
+    [Theory]
     [InlineData(null)]
     [InlineData("")]
     [InlineData("  ")]
