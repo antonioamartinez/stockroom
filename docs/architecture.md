@@ -18,6 +18,7 @@ flowchart TB
     Nav["NavigationService<br/>back stack of type + parameter"]
     Pages["DashboardViewModel<br/>ItemListViewModel<br/>ItemEditorViewModel"]
     StockVM["StockAdjustmentViewModel"]
+    Undo["UndoHistory<br/>app-wide undo and redo stacks"]
     Mvvm["Mvvm/<br/>ObservableObject, ValidatableObject,<br/>RelayCommand, AsyncRelayCommand"]
     Dialogs["IDialogService"]
   end
@@ -40,6 +41,8 @@ flowchart TB
   Nav -->|"resolves from IServiceProvider"| Pages
   Pages -->|"NavigateToAsync / GoBackAsync"| Nav
   Pages -->|"creates for an existing item"| StockVM
+  Pages -->|"record saves and deletes,<br/>run Undo and Redo"| Undo
+  Undo --> Service
   Pages --> Service
   StockVM --> Service
   Pages --> Dialogs

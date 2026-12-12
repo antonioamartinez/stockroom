@@ -143,6 +143,73 @@ public class InventoryServiceTests
     }
 
     [Fact]
+    public async Task RemoveItem_returns_what_it_deleted_and_RestoreItem_puts_it_back()
+    {
+        var item = TestData.Item(quantity: 0);
+        var service = CreateService(item);
+        await service.AdjustStockAsync(item.Id, 7, "Delivery");
+        var history = await service.GetMovementsAsync(item.Id);
+
+        var removed = await service.RemoveItemAsync(item.Id);
+        Assert.True(removed.Succeeded);
+        Assert.Null(await service.GetItemAsync(item.Id));
+
+        var restored = await service.RestoreItemAsync(removed.Value!);
+
+        Assert.True(restored.Succeeded);
+        Assert.Equal(item with { QuantityOnHand = 7 }, await service.GetItemAsync(item.Id));
+        Assert.Equal(history, await service.GetMovementsAsync(item.Id));
+    }
+
+    [Fact]
+    public async Task RemoveItem_fails_for_an_item_that_is_already_gone()
+    {
+        var service = CreateService();
+
+        Assert.False((await service.RemoveItemAsync(Guid.NewGuid())).Succeeded);
+    }
+
+    [Fact]
+    public async Task RestoreItem_refuses_when_another_item_has_taken_the_sku()
+    {
+        var item = TestData.Item(sku: "BOLT-M6");
+        var service = CreateService(item);
+        var removed = (await service.RemoveItemAsync(item.Id)).Value!;
+        await service.SaveItemAsync(TestData.Item(sku: "bolt-m6", name: "Replacement bolt"), isNew: true);
+
+        var result = await service.RestoreItemAsync(removed);
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(nameof(InventoryItem.Sku), result.MemberName);
+        Assert.Null(await service.GetItemAsync(item.Id));
+    }
+
+    [Fact]
+    public async Task RestoreItem_refuses_an_item_that_is_still_there()
+    {
+        var item = TestData.Item();
+        var service = CreateService(item);
+
+        var result = await service.RestoreItemAsync(new RemovedItem(item, []));
+
+        Assert.False(result.Succeeded);
+        Assert.Single(await service.GetItemsAsync());
+    }
+
+    [Fact]
+    public async Task UpdateItem_does_not_recreate_an_item_that_was_deleted()
+    {
+        var item = TestData.Item(quantity: 3);
+        var service = CreateService(item);
+        await service.DeleteItemAsync(item.Id);
+
+        var result = await service.UpdateItemAsync(item with { Name = "Renamed" });
+
+        Assert.False(result.Succeeded);
+        Assert.Empty(await service.GetItemsAsync());
+    }
+
+    [Fact]
     public async Task Overlapping_issues_cannot_both_take_the_last_of_the_stock()
     {
         var item = TestData.Item(quantity: 5);

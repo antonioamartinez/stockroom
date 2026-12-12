@@ -3,8 +3,19 @@
                     xmlns:b="http://schemas.microsoft.com/xaml/behaviors"
                     xmlns:vm="clr-namespace:Stockroom.Presentation.ViewModels;assembly=Stockroom.Presentation">
 
+  <!--
+    Undo and redo shortcuts sit on the page root, so they work wherever focus is on the page. The
+    grid takes focus when the page appears. In the search box, Ctrl+Z first undoes typing, as in any
+    text box, and reaches the page only when the box has nothing left to undo.
+  -->
   <DataTemplate DataType="{x:Type vm:ItemListViewModel}">
-    <DockPanel>
+    <DockPanel FocusManager.FocusedElement="{Binding ElementName=ItemsGrid}">
+      <DockPanel.InputBindings>
+        <KeyBinding Modifiers="Control" Key="Z" Command="{Binding UndoCommand}" />
+        <KeyBinding Modifiers="Control" Key="Y" Command="{Binding RedoCommand}" />
+        <KeyBinding Modifiers="Control+Shift" Key="Z" Command="{Binding RedoCommand}" />
+      </DockPanel.InputBindings>
+
       <TextBlock DockPanel.Dock="Top" AutomationProperties.AutomationId="PageTitle" Text="Items" Style="{StaticResource PageTitleStyle}" />
 
       <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
@@ -12,6 +23,8 @@
           <Button AutomationProperties.AutomationId="AddItem" Content="Add" Command="{Binding AddCommand}" Style="{StaticResource PrimaryButtonStyle}" />
           <Button Content="Edit" Command="{Binding EditCommand}" />
           <Button Content="Delete" Command="{Binding DeleteCommand}" />
+          <Button Content="Undo" Command="{Binding UndoCommand}" ToolTip="{Binding UndoToolTip}" ToolTipService.ShowOnDisabled="True" />
+          <Button Content="Redo" Command="{Binding RedoCommand}" ToolTip="{Binding RedoToolTip}" ToolTipService.ShowOnDisabled="True" />
           <Button Content="Import" Command="{Binding ImportCommand}" ToolTip="Add items from a CSV or JSON file" />
           <Button Content="Export" Command="{Binding ExportCommand}" ToolTip="Save every item to a CSV or JSON file" />
           <Button Content="Refresh" Command="{Binding RefreshCommand}" Margin="0" />
@@ -36,7 +49,8 @@
 
       <TextBlock DockPanel.Dock="Bottom" AutomationProperties.AutomationId="ItemsSummary" Margin="0,8,0,0" Text="{Binding Summary}" Style="{StaticResource MutedTextStyle}" />
 
-      <DataGrid AutomationProperties.AutomationId="ItemsGrid"
+      <DataGrid x:Name="ItemsGrid"
+                AutomationProperties.AutomationId="ItemsGrid"
                 ItemsSource="{Binding Items}"
                 SelectedItem="{Binding SelectedItem}"
                 RowStyle="{StaticResource InventoryRowStyle}">

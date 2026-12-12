@@ -25,6 +25,48 @@ public sealed class InventoryService(IInventoryRepository repository, TimeProvid
         repository.DeleteItemAsync(id, cancellationToken);
 
     /// <summary>
+    /// Deletes an item and its stock history and returns both, so the delete can be undone with
+    /// <see cref="RestoreItemAsync"/>.
+    /// </summary>
+    public async Task<OperationResult<RemovedItem>> RemoveItemAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var item = await repository.GetItemAsync(id, cancellationToken).ConfigureAwait(false);
+        if (item is null)
+        {
+            return OperationResult<RemovedItem>.Fail("This item no longer exists.");
+        }
+
+        var movements = await repository.GetMovementsAsync(id, cancellationToken).ConfigureAwait(false);
+        await repository.DeleteItemAsync(id, cancellationToken).ConfigureAwait(false);
+        return OperationResult<RemovedItem>.Ok(new RemovedItem(item, movements));
+    }
+
+    /// <summary>
+    /// Puts back an item removed by <see cref="RemoveItemAsync"/>, with the same id, quantity and
+    /// stock history. Fails if the item is already there or another item has taken its SKU since.
+    /// </summary>
+    public Task<OperationResult<InventoryItem>> RestoreItemAsync(RemovedItem removed, CancellationToken cancellationToken = default)
+    {
+        var item = removed.Item;
+        return repository.UpdateAsync(items =>
+        {
+            if (items.Any(i => i.Id == item.Id))
+            {
+                return Unchanged(OperationResult<InventoryItem>.Fail($"{item.Name} is already in the stockroom."));
+            }
+
+            if (items.Any(i => string.Equals(i.Sku, item.Sku, StringComparison.OrdinalIgnoreCase)))
+            {
+                return Unchanged(OperationResult<InventoryItem>.Fail(
+                    $"SKU {item.Sku} is now used by another item.", nameof(InventoryItem.Sku)));
+            }
+
+            return new ItemChange<OperationResult<InventoryItem>>(
+                OperationResult<InventoryItem>.Ok(item), item) { MoreMovements = removed.Movements };
+        }, cancellationToken);
+    }
+
+    /// <summary>
     /// Creates or updates an item. SKUs must be unique (ignoring case). For an existing item the
     /// stored quantity is kept: quantity only changes through <see cref="AdjustStockAsync"/>.
     /// A new item's starting quantity is recorded as an opening-balance movement. The SKU check and
@@ -160,6 +202,13 @@ public sealed class InventoryService(IInventoryRepository repository, TimeProvid
             var summary = new ImportSummary(added, updated, skipped, failed);
             return new ItemChange<ImportSummary>(summary) { MoreItems = [.. changed.Values], MoreMovements = movements };
         }, cancellationToken);
+
+    /// <summary>
+    /// Like <see cref="SaveItemAsync"/> for an item that must already exist. Fails instead of
+    /// creating it again if it was deleted in the meantime.
+    /// </summary>
+    public Task<OperationResult<InventoryItem>> UpdateItemAsync(InventoryItem item, CancellationToken cancellationToken = default) =>
+        SaveItemAsync(item, isNew: false, cancellationToken);
 
     /// <summary>
     /// Receives (positive <paramref name="quantityChange"/>) or issues (negative) stock and records

@@ -3,20 +3,23 @@ using Stockroom.Core.Services;
 using Stockroom.Presentation.Mvvm;
 using Stockroom.Presentation.Navigation;
 using Stockroom.Presentation.Services;
+using Stockroom.Presentation.Undo;
 
 namespace Stockroom.Presentation.ViewModels;
 
 /// <summary>
 /// Creates or edits one item. Fields are validated as they change; untouched fields on a new form
 /// are only checked when the user tries to save, so a blank form does not open covered in errors.
-/// Leaving with unsaved changes asks first.
+/// Leaving with unsaved changes asks first. A successful save is recorded in the undo history.
 /// </summary>
 public sealed class ItemEditorViewModel : ValidatableObject, INavigationAware, INavigationGuard
 {
     private readonly InventoryService _inventory;
     private readonly INavigationService _navigation;
     private readonly IDialogService _dialogs;
+    private readonly UndoHistory _history;
 
+    private InventoryItem? _original;
     private Guid _itemId = Guid.NewGuid();
     private bool _isNew = true;
     private bool _isDirty;
@@ -29,11 +32,12 @@ public sealed class ItemEditorViewModel : ValidatableObject, INavigationAware, I
     private string _openingQuantity = "0";
     private StockAdjustmentViewModel? _stock;
 
-    public ItemEditorViewModel(InventoryService inventory, INavigationService navigation, IDialogService dialogs)
+    public ItemEditorViewModel(InventoryService inventory, INavigationService navigation, IDialogService dialogs, UndoHistory history)
     {
         _inventory = inventory;
         _navigation = navigation;
         _dialogs = dialogs;
+        _history = history;
         var onError = dialogs.ErrorHandler();
 
         SaveCommand = new AsyncRelayCommand(SaveAsync, () => IsDirty && !HasErrors, onError);
@@ -158,6 +162,7 @@ public sealed class ItemEditorViewModel : ValidatableObject, INavigationAware, I
         _isLoading = true;
         try
         {
+            _original = item;
             _itemId = item.Id;
             IsNew = false;
             Sku = item.Sku;
@@ -233,8 +238,22 @@ public sealed class ItemEditorViewModel : ValidatableObject, INavigationAware, I
             return;
         }
 
+        RecordForUndo(result.Value!);
         IsDirty = false;
         await CloseAsync();
+    }
+
+    private void RecordForUndo(InventoryItem saved)
+    {
+        if (_original is null)
+        {
+            _history.Record(new ItemAdded(saved, _dialogs));
+        }
+        else if (_original with { QuantityOnHand = 0 } != saved with { QuantityOnHand = 0 })
+        {
+            // Quantity is ignored: a save never changes it, and stock moved meanwhile is not an edit.
+            _history.Record(new ItemEdited(_original, saved));
+        }
     }
 
     private void ShowSaveError(OperationResult<InventoryItem> result)
