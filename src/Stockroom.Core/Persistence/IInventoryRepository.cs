@@ -27,11 +27,14 @@ public interface IInventoryRepository
 
 /// <summary>
 /// What <see cref="IInventoryRepository.UpdateAsync{T}"/> should save. A null
-/// <paramref name="Item"/> saves nothing and just returns <paramref name="Result"/>.
+/// <paramref name="Item"/> with no <see cref="MoreItems"/> saves nothing and just returns
+/// <paramref name="Result"/>.
 /// </summary>
-/// <param name="RestoredMovements">Earlier movements to put back with the item, used when a delete is undone.</param>
-public sealed record ItemChange<T>(
-    T Result,
-    InventoryItem? Item = null,
-    StockMovement? Movement = null,
-    IReadOnlyList<StockMovement>? RestoredMovements = null);
+public sealed record ItemChange<T>(T Result, InventoryItem? Item = null, StockMovement? Movement = null)
+{
+    /// <summary>Further items to save in the same write, such as the rest of an import.</summary>
+    public IReadOnlyList<InventoryItem> MoreItems { get; init; } = [];
+
+    /// <summary>Further movements to record in the same write.</summary>
+    public IReadOnlyList<StockMovement> MoreMovements { get; init; } = [];
+}

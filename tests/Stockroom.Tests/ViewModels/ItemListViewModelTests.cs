@@ -1,3 +1,5 @@
+using System.Collections.Specialized;
+using System.ComponentModel;
 using Stockroom.Presentation.ViewModels;
 using Stockroom.Tests.TestDoubles;
 
@@ -41,6 +43,55 @@ public class ItemListViewModelTests
         list.ClearSearchCommand.Execute(null);
         Assert.Equal("", list.SearchText);
         Assert.Single(list.Items);
+    }
+
+    [Fact]
+    public async Task Filtering_swaps_in_a_new_list_with_one_change_notification()
+    {
+        using var app = CreateApp();
+        var list = await app.NavigateToAsync<ItemListViewModel>();
+        var before = list.Items;
+        var collectionChanges = 0;
+        if (before is INotifyCollectionChanged observable)
+        {
+            observable.CollectionChanged += (_, _) => collectionChanges++;
+        }
+
+        var itemsChanges = CountPropertyChanges(list, nameof(ItemListViewModel.Items));
+
+        list.SearchText = "consumables";
+
+        Assert.Equal(1, itemsChanges());
+        Assert.Equal(0, collectionChanges);
+        Assert.Equal(3, before.Count);
+        Assert.Equal(2, list.Items.Count);
+    }
+
+    [Fact]
+    public async Task Each_filter_change_and_refresh_notifies_once()
+    {
+        using var app = CreateApp();
+        var list = await app.NavigateToAsync<ItemListViewModel>();
+        var itemsChanges = CountPropertyChanges(list, nameof(ItemListViewModel.Items));
+
+        list.SearchText = "t";
+        list.SearchText = "ta";
+        list.LowStockOnly = true;
+        await list.RefreshCommand.ExecuteAsync();
+
+        Assert.Equal(4, itemsChanges());
+        Assert.Equal(["TAPE-BLU"], list.Items.Select(i => i.Sku));
+    }
+
+    [Fact]
+    public async Task The_filtered_list_cannot_be_changed_by_the_view()
+    {
+        using var app = CreateApp();
+        var list = await app.NavigateToAsync<ItemListViewModel>();
+
+        var asList = Assert.IsAssignableFrom<System.Collections.IList>(list.Items);
+
+        Assert.True(asList.IsFixedSize || asList.IsReadOnly);
     }
 
     [Fact]
@@ -96,5 +147,18 @@ public class ItemListViewModelTests
         Assert.DoesNotContain(list.Items, i => i.Sku == "BOLT-M6");
         Assert.Equal(2, (await app.Inventory.GetItemsAsync()).Count);
         Assert.Null(list.SelectedItem);
+    }
+
+    private static Func<int> CountPropertyChanges(INotifyPropertyChanged source, string propertyName)
+    {
+        var count = 0;
+        source.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == propertyName)
+            {
+                count++;
+            }
+        };
+        return () => count;
     }
 }

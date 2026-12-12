@@ -15,8 +15,13 @@ namespace Stockroom.Tests.TestDoubles;
 public sealed class TestApp : IDisposable
 {
     public TestApp(params InventoryItem[] seed)
+        : this(new InMemoryInventoryRepository(seed))
     {
-        Repository = new InMemoryInventoryRepository(seed);
+    }
+
+    public TestApp(IInventoryRepository repository)
+    {
+        Repository = repository;
         Services = new ServiceCollection()
             .AddSingleton<TimeProvider>(Clock)
             .AddSingleton<IInventoryRepository>(Repository)
@@ -30,7 +35,7 @@ public sealed class TestApp : IDisposable
 
     public FixedTimeProvider Clock { get; } = new();
 
-    public InMemoryInventoryRepository Repository { get; }
+    public IInventoryRepository Repository { get; }
 
     public ServiceProvider Services { get; }
 
