@@ -21,7 +21,7 @@ The component diagram and the decision records are in [docs/architecture.md](doc
 
 ## Testing
 
-`Stockroom.Tests` has 67 xUnit tests covering the stock rules, the JSON store, the MVVM toolkit, navigation and every view model. View model tests build the same service container the app builds, through the same `AddStockroomViewModels` registration, with the file store, clock and dialogs swapped for an in-memory repository, a fixed clock and a fake that records what it was asked. They drive the app through navigation the way a user would and assert on what the user would see: field errors, command availability, confirmations asked, data stored.
+`Stockroom.Tests` has 83 xUnit tests covering the stock rules, the JSON store, the MVVM toolkit, navigation, undo and redo, and every view model. View model tests build the same service container the app builds, through the same `AddStockroomViewModels` registration, with the file store, clock and dialogs swapped for an in-memory repository, a fixed clock and a fake that records what it was asked. They drive the app through navigation the way a user would and assert on what the user would see: field errors, command availability, confirmations asked, data stored.
 
 GitHub Actions builds the whole solution in Release on `ubuntu-latest` and `windows-latest`, the WPF app included (its XAML resources and `Program.cs` compile on Linux through `EnableWindowsTargeting`), then runs the tests. The build fails on any failing test on either runner, and on any compiler warning, because `Directory.Build.props` sets `TreatWarningsAsErrors` with nullable reference types on. The test container is built with `ValidateOnBuild`, so a view model with a dependency nobody registered fails the test run before it can fail at startup. The Ubuntu leg shows the tests need nothing from Windows.
 
@@ -80,6 +80,8 @@ A new form opens without errors. Fields are checked as they change, and untouche
 
 **Expected failures are results, exceptions are for the unexpected.** Issuing more stock than is on hand returns a failed `OperationResult`. A disk error throws, and the command's error handler reports it.
 
+**Undo covers adds, edits and deletes.** `UndoHistory` is one app-wide stack of up to 100 changes, so it survives moving between pages. The editor records a save, the list records a delete, and the Items page has Undo and Redo buttons with Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z. Undoing a delete puts back the item with its id, quantity and stock history. Undoing an add deletes the item and keeps what it deleted, so Redo restores it exactly. Undoing an edit puts back the old details and leaves quantity alone, so stock moved in between is not lost. Stock adjustments are not undoable: the movement history is the record of what happened, and a correction is another movement. If an undo can no longer work, for example because another item has taken the SKU since, the reason is shown and that change leaves the history so it can't block the ones behind it.
+
 **Items are immutable records.** Lists bind straight to `InventoryItem` because nothing can change one in place. Edits go through the editor view model and a `with` expression.
 
 **A failed write drops the cache.** If persisting fails, the repository discards its in-memory copy so the next read reloads from disk instead of serving data that was never stored.
@@ -88,7 +90,7 @@ A new form opens without errors. Fields are checked as they change, and untouche
 
 - The file store is single-user. The unique SKU check reads then writes, which is fine for one desktop process and wrong for several.
 - Filtering clears and refills an `ObservableCollection`. That is fine for hundreds of items. For tens of thousands I would swap the collection in one change and rely on the grid's row virtualisation.
-- There is no undo, no import or export, and no UI automation tests. View model tests cover the behaviour; nothing checks the XAML at runtime except running the app.
+- There is no import or export, and no UI automation tests. View model tests cover the behaviour; nothing checks the XAML at runtime except running the app.
 
 ## License
 

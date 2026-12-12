@@ -66,6 +66,11 @@ public abstract class DocumentInventoryRepository : IInventoryRepository
                 _document.Movements.Add(change.Movement);
             }
 
+            if (change.RestoredMovements is not null)
+            {
+                _document.Movements.AddRange(change.RestoredMovements);
+            }
+
             await PersistOrForgetAsync(_document, cancellationToken).ConfigureAwait(false);
             return change.Result;
         }
