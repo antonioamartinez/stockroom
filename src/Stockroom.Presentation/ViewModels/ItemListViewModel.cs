@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using Stockroom.Core.Models;
 using Stockroom.Core.Services;
 using Stockroom.Presentation.Mvvm;
@@ -37,8 +38,12 @@ public sealed class ItemListViewModel : ObservableObject, INavigationAware
         DeleteCommand = new AsyncRelayCommand(DeleteSelectedAsync, () => SelectedItem is not null, onError);
         RefreshCommand = new AsyncRelayCommand(LoadAsync, onError: onError);
         ClearSearchCommand = new RelayCommand(() => SearchText = "");
-        UndoCommand = new AsyncRelayCommand(UndoAsync, () => history.CanUndo, onError);
-        RedoCommand = new AsyncRelayCommand(RedoAsync, () => history.CanRedo, onError);
+        // Each history step waits on the other, so Ctrl+Y during a slow undo cannot run both at once
+        // and reorder the stacks.
+        UndoCommand = new AsyncRelayCommand(UndoAsync, () => history.CanUndo && !IsHistoryStepRunning(), onError);
+        RedoCommand = new AsyncRelayCommand(RedoAsync, () => history.CanRedo && !IsHistoryStepRunning(), onError);
+        UndoCommand.PropertyChanged += (_, e) => RaiseWhenRunningChanges(e, RedoCommand);
+        RedoCommand.PropertyChanged += (_, e) => RaiseWhenRunningChanges(e, UndoCommand);
     }
 
     public ObservableCollection<InventoryItem> Items { get; } = [];
@@ -183,6 +188,16 @@ public sealed class ItemListViewModel : ObservableObject, INavigationAware
         }
 
         await LoadAsync();
+    }
+
+    private bool IsHistoryStepRunning() => UndoCommand.IsRunning || RedoCommand.IsRunning;
+
+    private static void RaiseWhenRunningChanges(PropertyChangedEventArgs e, AsyncRelayCommand other)
+    {
+        if (e.PropertyName == nameof(AsyncRelayCommand.IsRunning))
+        {
+            other.RaiseCanExecuteChanged();
+        }
     }
 
     private void RefreshUndoState()

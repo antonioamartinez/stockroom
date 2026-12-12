@@ -277,6 +277,75 @@ public class UndoRedoTests
         Assert.False(history.CanUndo);
     }
 
+    [Fact]
+    public async Task Redo_waits_while_an_undo_is_running_so_the_stacks_keep_their_order()
+    {
+        using var app = CreateApp();
+        var history = app.Services.GetRequiredService<UndoHistory>();
+        var first = new GatedChange("first");
+        history.Record(first);
+        history.Record(new GatedChange("second"));
+        Assert.Null(await history.UndoAsync());
+        var list = await app.NavigateToAsync<ItemListViewModel>();
+        var redoChanges = 0;
+        list.RedoCommand.CanExecuteChanged += (_, _) => redoChanges++;
+        first.Gate = new TaskCompletionSource<string?>();
+
+        var undo = list.UndoCommand.ExecuteAsync();
+
+        Assert.True(list.UndoCommand.IsRunning);
+        Assert.False(list.RedoCommand.CanExecute(null));
+        await list.RedoCommand.ExecuteAsync();
+        Assert.Equal("second", history.NextRedo);
+
+        first.Gate.SetResult(null);
+        await undo;
+
+        Assert.True(redoChanges >= 2);
+        Assert.True(list.RedoCommand.CanExecute(null));
+        Assert.False(history.CanUndo);
+        Assert.Equal("first", history.NextRedo);
+    }
+
+    [Fact]
+    public async Task Undo_waits_while_a_redo_is_running()
+    {
+        using var app = CreateApp();
+        var history = app.Services.GetRequiredService<UndoHistory>();
+        history.Record(new GatedChange("first"));
+        var second = new GatedChange("second");
+        history.Record(second);
+        Assert.Null(await history.UndoAsync());
+        var list = await app.NavigateToAsync<ItemListViewModel>();
+        second.Gate = new TaskCompletionSource<string?>();
+
+        var redo = list.RedoCommand.ExecuteAsync();
+
+        Assert.True(list.RedoCommand.IsRunning);
+        Assert.False(list.UndoCommand.CanExecute(null));
+        await list.UndoCommand.ExecuteAsync();
+        Assert.Equal("first", history.NextUndo);
+
+        second.Gate.SetResult(null);
+        await redo;
+
+        Assert.True(list.UndoCommand.CanExecute(null));
+        Assert.Equal("second", history.NextUndo);
+        Assert.False(history.CanRedo);
+    }
+
+    private sealed class GatedChange(string description) : IUndoableChange
+    {
+        /// <summary>When set, Undo and Redo wait for it, so a test can act while the step runs.</summary>
+        public TaskCompletionSource<string?>? Gate { get; set; }
+
+        public string Description => description;
+
+        public Task<string?> UndoAsync(InventoryService inventory) => Gate?.Task ?? Task.FromResult<string?>(null);
+
+        public Task<string?> RedoAsync(InventoryService inventory) => Gate?.Task ?? Task.FromResult<string?>(null);
+    }
+
     private sealed class FailingChange(bool failUndo, bool failRedo) : IUndoableChange
     {
         public string Description => "failing change";
