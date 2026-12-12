@@ -110,6 +110,22 @@ public sealed class ItemListImportExportTests : IDisposable
     }
 
     [Fact]
+    public async Task A_disk_error_during_import_shows_the_error_and_the_list_shows_what_is_stored()
+    {
+        var bolt = TestData.Item(sku: "BOLT-M6", name: "M6 hex bolt", quantity: 100);
+        var tape = TestData.Item(sku: "TAPE-BLU", name: "Painter's tape", quantity: 2);
+        using var app = new TestApp(new DiskFullRepository(2, bolt, tape));
+        var list = await app.NavigateToAsync<ItemListViewModel>();
+        await app.Inventory.DeleteItemAsync(tape.Id);
+        app.Dialogs.FileToOpen = WriteFile("items.csv", "Sku,Name\nNUT-M6,M6 nut\nWASH-M6,M6 washer\n");
+
+        await list.ImportCommand.ExecuteAsync();
+
+        Assert.Contains("not enough space", Assert.Single(app.Dialogs.Errors));
+        Assert.Equal(["BOLT-M6"], list.Items.Select(i => i.Sku));
+    }
+
+    [Fact]
     public async Task Export_refuses_a_file_type_it_cannot_write()
     {
         using var app = CreateApp();

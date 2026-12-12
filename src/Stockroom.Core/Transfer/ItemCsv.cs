@@ -17,6 +17,8 @@ public static class ItemCsv
 
     // A spreadsheet treats a cell starting with one of these as a formula. Export prefixes such a
     // cell with an apostrophe so opening the file never runs anything, and import removes it again.
+    // A cell that already starts with an apostrophe gets one too, so import always removes exactly
+    // the one export added and "'=x" comes back as "'=x", not "=x".
     private const string FormulaStarts = "=+-@\t\r";
 
     public static string Write(IEnumerable<InventoryItem> items)
@@ -108,7 +110,7 @@ public static class ItemCsv
 
     private static string Escape(string value)
     {
-        if (value.Length > 0 && FormulaStarts.Contains(value[0]))
+        if (value.Length > 0 && (FormulaStarts.Contains(value[0]) || value[0] == '\''))
         {
             value = "'" + value;
         }
@@ -119,7 +121,7 @@ public static class ItemCsv
     }
 
     private static string Unescape(string value) =>
-        value.Length > 1 && value[0] == '\'' && FormulaStarts.Contains(value[1]) ? value[1..] : value;
+        value.Length > 1 && value[0] == '\'' && (FormulaStarts.Contains(value[1]) || value[1] == '\'') ? value[1..] : value;
 
     /// <summary>Splits the text into rows of cells, skipping blank lines. Each row keeps the line it started on.</summary>
     private static List<(int Line, List<string> Cells)> Split(string text, List<string> errors)

@@ -24,6 +24,22 @@ public class ImportTests
     }
 
     [Fact]
+    public async Task A_disk_error_while_importing_saves_none_of_the_rows()
+    {
+        var existing = TestData.Item(sku: "BOLT-M6", name: "M6 hex bolt", quantity: 40);
+        var service = new InventoryService(new DiskFullRepository(2, existing), _clock);
+        ItemRecord[] records =
+        [
+            new("NUT-M6", "M6 nut", "Fasteners", 25, 10, 0.09m),
+            new("WASH-M6", "M6 washer", "Fasteners", 50, 10, 0.02m),
+        ];
+
+        await Assert.ThrowsAsync<IOException>(() => service.ImportAsync(records, ExistingSkuHandling.Skip));
+
+        Assert.Equal(existing, Assert.Single(await service.GetItemsAsync()));
+    }
+
+    [Fact]
     public async Task Existing_skus_are_left_alone_when_skipping()
     {
         var existing = TestData.Item(sku: "BOLT-M6", name: "M6 hex bolt", quantity: 40);

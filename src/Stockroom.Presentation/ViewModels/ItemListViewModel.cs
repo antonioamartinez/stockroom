@@ -158,8 +158,15 @@ public sealed class ItemListViewModel : ObservableObject, INavigationAware
             handling = ExistingSkuHandling.UpdateDetails;
         }
 
-        var summary = await _inventory.ImportAsync(contents.Records, handling);
-        await LoadAsync();
+        ImportSummary summary;
+        try
+        {
+            summary = await _inventory.ImportAsync(contents.Records, handling);
+        }
+        finally
+        {
+            await LoadAsync();
+        }
 
         var report = $"Added {summary.Added}, updated {summary.Updated}, skipped {summary.Skipped}.";
         if (summary.Failed.Count > 0)

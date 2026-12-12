@@ -27,6 +27,9 @@ public class ItemCsvTests
     [InlineData("=HYPERLINK(\"x\")")]
     [InlineData("+1")]
     [InlineData("@SUM(A1)")]
+    [InlineData("'=x")]
+    [InlineData("''+1")]
+    [InlineData("'plain")]
     public void Exported_values_that_look_like_formulas_are_defused_and_survive_a_round_trip(string name)
     {
         var item = TestData.Item(name: name);
