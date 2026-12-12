@@ -1,4 +1,3 @@
-using System.Collections.ObjectModel;
 using Stockroom.Core.Models;
 using Stockroom.Core.Services;
 using Stockroom.Core.Transfer;
@@ -10,7 +9,8 @@ namespace Stockroom.Presentation.ViewModels;
 
 /// <summary>
 /// Searchable list of items. Filtering happens here rather than in a WPF CollectionView, so it is
-/// plain code with tests and no dependency on WPF.
+/// plain code with tests and no dependency on WPF. Each filter builds a new list and swaps it in
+/// with one property change, so the grid rebinds once instead of handling a reset and an add per row.
 /// </summary>
 public sealed class ItemListViewModel : ObservableObject, INavigationAware
 {
@@ -20,6 +20,7 @@ public sealed class ItemListViewModel : ObservableObject, INavigationAware
     private readonly INavigationService _navigation;
     private readonly IDialogService _dialogs;
     private IReadOnlyList<InventoryItem> _allItems = [];
+    private IReadOnlyList<InventoryItem> _items = [];
     private string _searchText = "";
     private bool _lowStockOnly;
     private InventoryItem? _selectedItem;
@@ -40,7 +41,12 @@ public sealed class ItemListViewModel : ObservableObject, INavigationAware
         ExportCommand = new AsyncRelayCommand(ExportAsync, onError: onError);
     }
 
-    public ObservableCollection<InventoryItem> Items { get; } = [];
+    /// <summary>The items that pass the filter. Replaced, never changed in place.</summary>
+    public IReadOnlyList<InventoryItem> Items
+    {
+        get => _items;
+        private set => SetProperty(ref _items, value);
+    }
 
     public string SearchText
     {
@@ -110,12 +116,7 @@ public sealed class ItemListViewModel : ObservableObject, INavigationAware
         var selectedId = SelectedItem?.Id;
         var search = SearchText.Trim();
 
-        Items.Clear();
-        foreach (var item in _allItems.Where(i => Matches(i, search) && (!LowStockOnly || i.IsLowStock)))
-        {
-            Items.Add(item);
-        }
-
+        Items = _allItems.Where(i => Matches(i, search) && (!LowStockOnly || i.IsLowStock)).ToArray();
         SelectedItem = Items.FirstOrDefault(i => i.Id == selectedId);
         OnPropertyChanged(nameof(Summary));
     }
