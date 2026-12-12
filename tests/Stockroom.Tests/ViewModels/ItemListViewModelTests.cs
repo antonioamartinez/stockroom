@@ -80,7 +80,7 @@ public class ItemListViewModelTests
 
         await list.DeleteCommand.ExecuteAsync();
 
-        Assert.Single(app.Dialogs.Confirmations);
+        Assert.EndsWith("Undo on the Items page brings them back until you close the app.", Assert.Single(app.Dialogs.Confirmations));
         Assert.Equal(3, list.Items.Count);
     }
 

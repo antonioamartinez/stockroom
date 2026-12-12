@@ -80,12 +80,39 @@ public class UndoRedoTests
         Assert.Equal("Undo add M6 nut (Ctrl+Z)", list.UndoToolTip);
 
         await list.UndoCommand.ExecuteAsync();
+        Assert.Empty(app.Dialogs.Confirmations);
         Assert.DoesNotContain(list.Items, i => i.Sku == "NUT-M6");
         Assert.Empty(await app.Inventory.GetMovementsAsync(added.Id));
 
         await list.RedoCommand.ExecuteAsync();
         Assert.Equal(added, list.Items.Single(i => i.Sku == "NUT-M6"));
         Assert.Equal(25, Assert.Single(await app.Inventory.GetMovementsAsync(added.Id)).Quantity);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Undoing_an_add_asks_first_when_stock_has_moved_since(bool confirm)
+    {
+        using var app = CreateApp();
+        var editor = await app.NavigateToAsync<ItemEditorViewModel>();
+        editor.Sku = "NUT-M6";
+        editor.Name = "M6 nut";
+        editor.UnitCost = "0.1";
+        editor.OpeningQuantity = "25";
+        await editor.SaveCommand.ExecuteAsync();
+        var list = Assert.IsType<ItemListViewModel>(app.Navigation.Current);
+        var added = list.Items.Single(i => i.Sku == "NUT-M6");
+        await app.Inventory.AdjustStockAsync(added.Id, -5, "Job 12");
+        app.Dialogs.ConfirmResult = confirm;
+
+        await list.UndoCommand.ExecuteAsync();
+
+        Assert.Contains("M6 nut has stock movements since it was added.", Assert.Single(app.Dialogs.Confirmations));
+        Assert.Equal(confirm, !list.Items.Any(i => i.Sku == "NUT-M6"));
+        Assert.Equal(confirm ? 0 : 2, (await app.Inventory.GetMovementsAsync(added.Id)).Count);
+        Assert.Equal(!confirm, list.UndoCommand.CanExecute(null));
+        Assert.Equal(confirm, list.RedoCommand.CanExecute(null));
     }
 
     [Fact]
@@ -219,6 +246,46 @@ public class UndoRedoTests
         Assert.Equal($"change {UndoHistory.Capacity}", undone[0]);
         Assert.Equal("change 1", undone[^1]);
         Assert.Equal("change 1", history.NextRedo);
+    }
+
+    [Fact]
+    public async Task A_change_whose_undo_throws_stays_on_the_undo_history()
+    {
+        using var app = CreateApp();
+        var history = app.Services.GetRequiredService<UndoHistory>();
+        history.Record(new FailingChange(failUndo: true, failRedo: false));
+
+        await Assert.ThrowsAsync<IOException>(history.UndoAsync);
+
+        Assert.True(history.CanUndo);
+        Assert.Equal("failing change", history.NextUndo);
+        Assert.False(history.CanRedo);
+    }
+
+    [Fact]
+    public async Task A_change_whose_redo_throws_stays_on_the_redo_history()
+    {
+        using var app = CreateApp();
+        var history = app.Services.GetRequiredService<UndoHistory>();
+        history.Record(new FailingChange(failUndo: false, failRedo: true));
+        Assert.Null(await history.UndoAsync());
+
+        await Assert.ThrowsAsync<IOException>(history.RedoAsync);
+
+        Assert.True(history.CanRedo);
+        Assert.Equal("failing change", history.NextRedo);
+        Assert.False(history.CanUndo);
+    }
+
+    private sealed class FailingChange(bool failUndo, bool failRedo) : IUndoableChange
+    {
+        public string Description => "failing change";
+
+        public Task<string?> UndoAsync(InventoryService inventory) =>
+            failUndo ? Task.FromException<string?>(new IOException("Disk full")) : Task.FromResult<string?>(null);
+
+        public Task<string?> RedoAsync(InventoryService inventory) =>
+            failRedo ? Task.FromException<string?>(new IOException("Disk full")) : Task.FromResult<string?>(null);
     }
 
     private sealed class RecordingChange(string description, List<string> undone) : IUndoableChange

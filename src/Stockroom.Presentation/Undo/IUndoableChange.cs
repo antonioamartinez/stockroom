@@ -13,5 +13,11 @@ public interface IUndoableChange
 
     Task<string?> UndoAsync(InventoryService inventory);
 
+    /// <summary>
+    /// Asked before <see cref="UndoAsync"/>. False means the user chose not to undo, and the change
+    /// stays where it is. Most changes need no question.
+    /// </summary>
+    Task<bool> ConfirmUndoAsync(InventoryService inventory) => Task.FromResult(true);
+
     Task<string?> RedoAsync(InventoryService inventory);
 }

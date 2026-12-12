@@ -266,7 +266,7 @@ public sealed class ItemEditorViewModel : ValidatableObject, INavigationAware, I
     {
         if (_original is null)
         {
-            _history.Record(new ItemAdded(saved));
+            _history.Record(new ItemAdded(saved, _dialogs));
         }
         else if (_original with { QuantityOnHand = 0 } != saved with { QuantityOnHand = 0 })
         {

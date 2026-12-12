@@ -148,7 +148,7 @@ public sealed class ItemListViewModel : ObservableObject, INavigationAware
             return;
         }
 
-        if (!_dialogs.Confirm("Delete item", $"Delete {item.Name} ({item.Sku}) and its stock history? Undo on the Items page brings them back."))
+        if (!_dialogs.Confirm("Delete item", $"Delete {item.Name} ({item.Sku}) and its stock history? Undo on the Items page brings them back until you close the app."))
         {
             return;
         }

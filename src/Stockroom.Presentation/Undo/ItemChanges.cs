@@ -1,17 +1,29 @@
 using Stockroom.Core.Models;
 using Stockroom.Core.Services;
+using Stockroom.Presentation.Services;
 
 namespace Stockroom.Presentation.Undo;
 
 /// <summary>
 /// A new item was saved. Undo deletes it and keeps what it deleted, including any stock received
-/// since, so Redo puts back exactly that.
+/// since, so Redo puts back exactly that. If stock has moved since the opening balance, Undo asks
+/// first, because it would delete that history too.
 /// </summary>
-public sealed class ItemAdded(InventoryItem item) : IUndoableChange
+public sealed class ItemAdded(InventoryItem item, IDialogService dialogs) : IUndoableChange
 {
     private RemovedItem _removed = new(item, []);
 
     public string Description => $"add {item.Name}";
+
+    public async Task<bool> ConfirmUndoAsync(InventoryService inventory)
+    {
+        var movements = await inventory.GetMovementsAsync(item.Id);
+        var openingBalances = item.QuantityOnHand > 0 ? 1 : 0;
+        return movements.Count <= openingBalances
+            || dialogs.Confirm(
+                "Undo add",
+                $"{item.Name} has stock movements since it was added. Undoing the add deletes the item and its whole stock history. Undo anyway?");
+    }
 
     public async Task<string?> UndoAsync(InventoryService inventory)
     {

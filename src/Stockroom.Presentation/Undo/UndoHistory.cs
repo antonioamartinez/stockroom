@@ -37,16 +37,30 @@ public sealed class UndoHistory(InventoryService inventory)
         _redo.Clear();
     }
 
-    /// <returns>Null when the last change was undone, otherwise why it could not be.</returns>
+    /// <returns>
+    /// Null when the last change was undone or the user chose not to undo it, otherwise why it could
+    /// not be. If undoing throws, the change goes back on the history before the exception is passed on.
+    /// </returns>
     public async Task<string?> UndoAsync()
     {
-        if (_undo.Last?.Value is not { } change)
+        if (_undo.Last?.Value is not { } change || !await change.ConfirmUndoAsync(inventory))
         {
             return null;
         }
 
         _undo.RemoveLast();
-        var error = await change.UndoAsync(inventory);
+        string? error;
+        try
+        {
+            error = await change.UndoAsync(inventory);
+        }
+        catch
+        {
+            // For a delete this change holds the only copy of the item, so it must not be lost.
+            _undo.AddLast(change);
+            throw;
+        }
+
         if (error is null)
         {
             _redo.Push(change);
@@ -55,7 +69,10 @@ public sealed class UndoHistory(InventoryService inventory)
         return error;
     }
 
-    /// <returns>Null when the last undone change was made again, otherwise why it could not be.</returns>
+    /// <returns>
+    /// Null when the last undone change was made again, otherwise why it could not be. If redoing
+    /// throws, the change goes back on the redo stack before the exception is passed on.
+    /// </returns>
     public async Task<string?> RedoAsync()
     {
         if (!_redo.TryPop(out var change))
@@ -63,7 +80,17 @@ public sealed class UndoHistory(InventoryService inventory)
             return null;
         }
 
-        var error = await change.RedoAsync(inventory);
+        string? error;
+        try
+        {
+            error = await change.RedoAsync(inventory);
+        }
+        catch
+        {
+            _redo.Push(change);
+            throw;
+        }
+
         if (error is null)
         {
             _undo.AddLast(change);
