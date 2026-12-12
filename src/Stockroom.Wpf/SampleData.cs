@@ -20,7 +20,7 @@ internal static class SampleData
 
         foreach (var item in items)
         {
-            await inventory.SaveItemAsync(item).ConfigureAwait(false);
+            await inventory.SaveItemAsync(item, isNew: true).ConfigureAwait(false);
         }
     }
 }

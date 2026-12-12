@@ -3,9 +3,11 @@ using Stockroom.Core.Models;
 namespace Stockroom.Core.Persistence;
 
 /// <summary>
-/// Repository logic shared by the in-memory and JSON file stores. Subclasses only decide how the
-/// document is loaded and persisted. A single async gate serialises access, so reads never see a
-/// half-applied write.
+/// Repository logic shared by the in-memory and JSON file stores. Subclasses decide how the
+/// document is loaded and persisted, and whether other processes share it. A single async gate
+/// serialises access within the process, so reads never see a half-applied write. A store shared
+/// with other processes also takes its cross-process lock inside the gate and reloads the document
+/// under that lock, so every check and write works on what is stored now.
 /// </summary>
 public abstract class DocumentInventoryRepository : IInventoryRepository
 {
@@ -15,6 +17,19 @@ public abstract class DocumentInventoryRepository : IInventoryRepository
     protected abstract Task<InventoryDocument> LoadAsync(CancellationToken cancellationToken);
 
     protected abstract Task PersistAsync(InventoryDocument document, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Called inside the gate before every read or write. A store other processes can change takes
+    /// its cross-process lock here and holds it until the returned object is disposed.
+    /// </summary>
+    protected virtual Task<IDisposable?> AcquireStoreLockAsync(CancellationToken cancellationToken) =>
+        Task.FromResult<IDisposable?>(null);
+
+    /// <summary>
+    /// True when another process may have changed the stored document since this one loaded it.
+    /// The document is then reloaded under the store lock for every operation instead of cached.
+    /// </summary>
+    protected virtual bool IsSharedWithOtherProcesses => false;
 
     public Task<IReadOnlyList<InventoryItem>> GetItemsAsync(CancellationToken cancellationToken = default) =>
         ReadAsync<IReadOnlyList<InventoryItem>>(
@@ -53,8 +68,9 @@ public abstract class DocumentInventoryRepository : IInventoryRepository
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            _document ??= await LoadAsync(cancellationToken).ConfigureAwait(false);
-            var change = decide(_document.Items.AsReadOnly());
+            using var storeLock = await AcquireStoreLockAsync(cancellationToken).ConfigureAwait(false);
+            var document = await CurrentDocumentAsync(cancellationToken).ConfigureAwait(false);
+            var change = decide(document.Items.AsReadOnly());
             if (change.Item is null && change.MoreItems.Count == 0)
             {
                 return change.Result;
@@ -62,22 +78,22 @@ public abstract class DocumentInventoryRepository : IInventoryRepository
 
             if (change.Item is not null)
             {
-                Upsert(_document, change.Item);
+                Upsert(document, change.Item);
             }
 
             foreach (var item in change.MoreItems)
             {
-                Upsert(_document, item);
+                Upsert(document, item);
             }
 
             if (change.Movement is not null)
             {
-                _document.Movements.Add(change.Movement);
+                document.Movements.Add(change.Movement);
             }
 
-            _document.Movements.AddRange(change.MoreMovements);
+            document.Movements.AddRange(change.MoreMovements);
 
-            await PersistOrForgetAsync(_document, cancellationToken).ConfigureAwait(false);
+            await PersistOrForgetAsync(document, cancellationToken).ConfigureAwait(false);
             return change.Result;
         }
         finally
@@ -106,8 +122,8 @@ public abstract class DocumentInventoryRepository : IInventoryRepository
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            _document ??= await LoadAsync(cancellationToken).ConfigureAwait(false);
-            return read(_document);
+            using var storeLock = await AcquireStoreLockAsync(cancellationToken).ConfigureAwait(false);
+            return read(await CurrentDocumentAsync(cancellationToken).ConfigureAwait(false));
         }
         finally
         {
@@ -120,15 +136,27 @@ public abstract class DocumentInventoryRepository : IInventoryRepository
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            _document ??= await LoadAsync(cancellationToken).ConfigureAwait(false);
-            var result = write(_document);
-            await PersistOrForgetAsync(_document, cancellationToken).ConfigureAwait(false);
+            using var storeLock = await AcquireStoreLockAsync(cancellationToken).ConfigureAwait(false);
+            var document = await CurrentDocumentAsync(cancellationToken).ConfigureAwait(false);
+            var result = write(document);
+            await PersistOrForgetAsync(document, cancellationToken).ConfigureAwait(false);
             return result;
         }
         finally
         {
             _gate.Release();
         }
+    }
+
+    /// <summary>The document to work on. Only call with the gate and the store lock held.</summary>
+    private async Task<InventoryDocument> CurrentDocumentAsync(CancellationToken cancellationToken)
+    {
+        if (_document is null || IsSharedWithOtherProcesses)
+        {
+            _document = await LoadAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        return _document;
     }
 
     private async Task PersistOrForgetAsync(InventoryDocument document, CancellationToken cancellationToken)
