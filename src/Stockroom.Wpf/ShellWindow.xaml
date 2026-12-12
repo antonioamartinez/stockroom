@@ -32,9 +32,9 @@
                    FontWeight="SemiBold"
                    Foreground="White"
                    Text="{Binding Title}" />
-        <Button Content="Dashboard" Command="{Binding ShowDashboardCommand}" Style="{StaticResource NavButtonStyle}" />
-        <Button Content="Items" Command="{Binding ShowItemsCommand}" Style="{StaticResource NavButtonStyle}" />
-        <Button Content="Back" Command="{Binding GoBackCommand}" Style="{StaticResource NavButtonStyle}" />
+        <Button AutomationProperties.AutomationId="NavDashboard" Content="Dashboard" Command="{Binding ShowDashboardCommand}" Style="{StaticResource NavButtonStyle}" />
+        <Button AutomationProperties.AutomationId="NavItems" Content="Items" Command="{Binding ShowItemsCommand}" Style="{StaticResource NavButtonStyle}" />
+        <Button AutomationProperties.AutomationId="NavBack" Content="Back" Command="{Binding GoBackCommand}" Style="{StaticResource NavButtonStyle}" />
       </StackPanel>
     </Border>
 

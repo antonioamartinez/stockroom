@@ -20,9 +20,9 @@ namespace Stockroom.Wpf;
 internal static class Program
 {
     [STAThread]
-    private static void Main()
+    private static void Main(string[] args)
     {
-        var dataFile = Path.Combine(
+        var dataFile = DataFileFrom(args) ?? Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Stockroom", "inventory.json");
         var isFirstRun = !File.Exists(dataFile);
 
@@ -61,6 +61,16 @@ internal static class Program
         var shell = Load<Window>("ShellWindow.xaml");
         shell.DataContext = services.GetRequiredService<ShellViewModel>();
         app.Run(shell);
+    }
+
+    /// <summary>
+    /// <c>--data-file &lt;path&gt;</c> runs the app on another inventory file. The UI tests use it so
+    /// each run starts from a known file and never touches the user's own data.
+    /// </summary>
+    private static string? DataFileFrom(string[] args)
+    {
+        var index = Array.IndexOf(args, "--data-file");
+        return index >= 0 && index + 1 < args.Length ? Path.GetFullPath(args[index + 1]) : null;
     }
 
     /// <summary>Loads compiled XAML from this assembly. The files have no x:Class, so there is no code-behind to pair with.</summary>

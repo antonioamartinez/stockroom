@@ -5,11 +5,11 @@
 
   <DataTemplate DataType="{x:Type vm:ItemListViewModel}">
     <DockPanel>
-      <TextBlock DockPanel.Dock="Top" Text="Items" Style="{StaticResource PageTitleStyle}" />
+      <TextBlock DockPanel.Dock="Top" AutomationProperties.AutomationId="PageTitle" Text="Items" Style="{StaticResource PageTitleStyle}" />
 
       <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Bottom">
-          <Button Content="Add" Command="{Binding AddCommand}" Style="{StaticResource PrimaryButtonStyle}" />
+          <Button AutomationProperties.AutomationId="AddItem" Content="Add" Command="{Binding AddCommand}" Style="{StaticResource PrimaryButtonStyle}" />
           <Button Content="Edit" Command="{Binding EditCommand}" />
           <Button Content="Delete" Command="{Binding DeleteCommand}" />
           <Button Content="Refresh" Command="{Binding RefreshCommand}" Margin="0" />
@@ -18,7 +18,8 @@
         <StackPanel Orientation="Horizontal">
           <StackPanel>
             <TextBlock Text="Search SKU, name or category" Style="{StaticResource FieldLabelStyle}" />
-            <TextBox Width="260"
+            <TextBox AutomationProperties.AutomationId="SearchBox"
+                     Width="260"
                      Margin="0,0,16,0"
                      Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
                      ToolTip="Esc clears the search">
@@ -27,13 +28,14 @@
               </TextBox.InputBindings>
             </TextBox>
           </StackPanel>
-          <CheckBox VerticalAlignment="Bottom" Margin="0,0,0,6" Content="Low stock only" IsChecked="{Binding LowStockOnly}" />
+          <CheckBox AutomationProperties.AutomationId="LowStockOnly" VerticalAlignment="Bottom" Margin="0,0,0,6" Content="Low stock only" IsChecked="{Binding LowStockOnly}" />
         </StackPanel>
       </DockPanel>
 
-      <TextBlock DockPanel.Dock="Bottom" Margin="0,8,0,0" Text="{Binding Summary}" Style="{StaticResource MutedTextStyle}" />
+      <TextBlock DockPanel.Dock="Bottom" AutomationProperties.AutomationId="ItemsSummary" Margin="0,8,0,0" Text="{Binding Summary}" Style="{StaticResource MutedTextStyle}" />
 
-      <DataGrid ItemsSource="{Binding Items}"
+      <DataGrid AutomationProperties.AutomationId="ItemsGrid"
+                ItemsSource="{Binding Items}"
                 SelectedItem="{Binding SelectedItem}"
                 RowStyle="{StaticResource InventoryRowStyle}">
         <!-- MouseDoubleClick is an event; the behavior forwards it to the command. -->

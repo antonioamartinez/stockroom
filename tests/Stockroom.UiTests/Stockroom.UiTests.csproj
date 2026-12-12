@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    UI automation tests. They start the real Stockroom.Wpf.exe and drive it through Windows UI
+    Automation (FlaUI with UIA3), so they can only run on Windows. On other systems the project still
+    builds, like the WPF app does, but is not a test project, so dotnet test passes over it.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(OS)' != 'Windows_NT'">
+    <IsTestProject>false</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="FlaUI.UIA3" Version="5.0.0" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Stockroom.Core\Stockroom.Core.csproj" />
+    <!-- Only so the app is built first. The tests start it as its own process from its own output folder. -->
+    <ProjectReference Include="..\..\src\Stockroom.Wpf\Stockroom.Wpf.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>StockroomApp</_Parameter1>
+      <_Parameter2>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../../src/Stockroom.Wpf/bin/$(Configuration)/net10.0-windows/Stockroom.Wpf.exe'))</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+
+  <Target Name="ReportUiTestsSkipped" BeforeTargets="VSTest" Condition="'$(OS)' != 'Windows_NT'">
+    <Message Importance="high" Text="Stockroom.UiTests skipped: UI automation needs Windows." />
+  </Target>
+
+</Project>
