@@ -23,4 +23,9 @@
     <ProjectReference Include="..\Stockroom.StoreWriter\Stockroom.StoreWriter.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The WPF app targets Windows, so its WPF-free command line parsing is compiled in here to be tested anywhere. -->
+    <Compile Include="..\..\src\Stockroom.Wpf\CommandLine.cs" Link="Wpf\CommandLine.cs" />
+  </ItemGroup>
+
 </Project>

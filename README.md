@@ -21,9 +21,9 @@ The component diagram and the decision records are in [docs/architecture.md](doc
 
 ## Testing
 
-`Stockroom.Tests` has 141 xUnit tests covering the stock rules, the JSON store (including two separate processes writing one file at once, run through the small `Stockroom.StoreWriter` console app), the MVVM toolkit, navigation, undo and redo, and every view model. View model tests build the same service container the app builds, through the same `AddStockroomViewModels` registration, with the file store, clock and dialogs swapped for an in-memory repository, a fixed clock and a fake that records what it was asked. They drive the app through navigation the way a user would and assert on what the user would see: field errors, command availability, confirmations asked, data stored.
+`Stockroom.Tests` has 154 xUnit tests covering the stock rules, the JSON store (including two separate processes writing one file at once, run through the small `Stockroom.StoreWriter` console app), the MVVM toolkit, navigation, undo and redo, and every view model. View model tests build the same service container the app builds, through the same `AddStockroomViewModels` registration, with the file store, clock and dialogs swapped for an in-memory repository, a fixed clock and a fake that records what it was asked. They drive the app through navigation the way a user would and assert on what the user would see: field errors, command availability, confirmations asked, data stored.
 
-GitHub Actions builds the whole solution in Release on `ubuntu-latest` and `windows-latest`, the WPF app included (its XAML resources and `Program.cs` compile on Linux through `EnableWindowsTargeting`), then runs the tests. The build fails on any failing test on either runner, and on any compiler warning, because `Directory.Build.props` sets `TreatWarningsAsErrors` with nullable reference types on. The test container is built with `ValidateOnBuild`, so a view model with a dependency nobody registered fails the test run before it can fail at startup. The Ubuntu leg shows the tests need nothing from Windows.
+GitHub Actions builds the whole solution in Release on `ubuntu-latest` and `windows-latest`, the WPF app included (its XAML resources and `Program.cs` compile on Linux through `EnableWindowsTargeting`), then runs the tests. On the Windows runner `Stockroom.UiTests` also starts the real `Stockroom.Wpf.exe` and drives it with FlaUI over Windows UI Automation: it opens on the dashboard and seeds sample data on first run, lists stored items, adds an item through the editor and checks the file, and filters by search text and by the low stock box. Each test runs the app on its own temporary data file through `--data-file`. On Linux the project still builds but is not a test project, so `dotnet test` prints that it was skipped. The build fails on any failing test on either runner, and on any compiler warning, because `Directory.Build.props` sets `TreatWarningsAsErrors` with nullable reference types on. The test container is built with `ValidateOnBuild`, so a view model with a dependency nobody registered fails the test run before it can fail at startup. The Ubuntu leg shows the store and view model tests need nothing from Windows.
 
 ## Running it
 
@@ -33,7 +33,7 @@ The app needs Windows and the .NET 10 SDK.
 dotnet run --project src/Stockroom.Wpf
 ```
 
-Data lives in `%LOCALAPPDATA%\Stockroom\inventory.json`, with `inventory.json.lock` beside it. The first run adds a few sample items. Delete the data file to start again.
+Data lives in `%LOCALAPPDATA%\Stockroom\inventory.json`, with `inventory.json.lock` beside it. The first run adds a few sample items. Delete the data file to start again, or pass `--data-file <path>` to use another file (its lock file sits beside it). The option name ignores case. `--data-file` with no path after it, or written another way such as `--data-file=x.json`, stops the app with an error instead of falling back to the default file.
 
 The tests run on Windows, Linux or macOS:
 
@@ -50,6 +50,7 @@ dotnet test
 | `Stockroom.Wpf` | `net10.0-windows` | XAML, the composition root in `Program.cs`, and the WPF implementation of the dialog service. |
 | `Stockroom.Tests` | `net10.0` | xUnit tests for the rules, the file store, the toolkit, navigation and the view models. |
 | `Stockroom.StoreWriter` | `net10.0` | A console app the file store tests start twice, so two processes write one inventory file at the same time. Not part of the app. |
+| `Stockroom.UiTests` | `net10.0-windows` | UI automation tests that run the built app with FlaUI (UIA3). They find controls by `AutomationProperties.AutomationId`. Windows only. |
 
 ## Design notes
 
@@ -93,7 +94,7 @@ A new form opens without errors. Fields are checked as they change, and untouche
 
 ## Known limits
 
-- There are no UI automation tests. View model tests cover the behaviour; nothing checks the XAML at runtime except running the app.
+- The UI automation tests cover opening the app, listing items, adding an item and filtering. Editing, deleting, stock adjustments, undo and redo, and import and export are covered by the view model tests only, so a broken binding on those paths shows up only when the app runs.
 
 ## License
 

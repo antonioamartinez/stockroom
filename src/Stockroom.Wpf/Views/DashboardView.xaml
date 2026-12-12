@@ -5,13 +5,13 @@
 
   <DataTemplate DataType="{x:Type vm:DashboardViewModel}">
     <DockPanel>
-      <TextBlock DockPanel.Dock="Top" Text="Dashboard" Style="{StaticResource PageTitleStyle}" />
+      <TextBlock DockPanel.Dock="Top" AutomationProperties.AutomationId="PageTitle" Text="Dashboard" Style="{StaticResource PageTitleStyle}" />
 
       <UniformGrid DockPanel.Dock="Top" Columns="3" Margin="0,0,0,24">
         <Border Margin="0,0,12,0" Style="{StaticResource CardStyle}">
           <StackPanel>
             <TextBlock Text="Items" Style="{StaticResource FieldLabelStyle}" />
-            <TextBlock Text="{Binding ItemCount}" Style="{StaticResource StatValueStyle}" />
+            <TextBlock AutomationProperties.AutomationId="DashboardItemCount" Text="{Binding ItemCount}" Style="{StaticResource StatValueStyle}" />
           </StackPanel>
         </Border>
         <Border Margin="6,0" Style="{StaticResource CardStyle}">
