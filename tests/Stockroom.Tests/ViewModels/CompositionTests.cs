@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Stockroom.Presentation.Undo;
 using Stockroom.Presentation.ViewModels;
 using Stockroom.Tests.TestDoubles;
 
@@ -16,5 +17,6 @@ public class CompositionTests
         Assert.NotSame(app.Services.GetRequiredService<ItemEditorViewModel>(), app.Services.GetRequiredService<ItemEditorViewModel>());
         Assert.NotNull(app.Services.GetRequiredService<DashboardViewModel>());
         Assert.NotNull(app.Services.GetRequiredService<ItemListViewModel>());
+        Assert.Same(app.Services.GetRequiredService<UndoHistory>(), app.Services.GetRequiredService<UndoHistory>());
     }
 }

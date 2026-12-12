@@ -153,4 +153,33 @@ public sealed class ItemListImportExportTests : IDisposable
         Assert.DoesNotContain("Line 12:", error);
         Assert.EndsWith("and 15 more", error);
     }
+
+    [Fact]
+    public async Task Undo_and_redo_work_on_imported_items_and_on_changes_made_before_the_import()
+    {
+        using var app = CreateApp();
+        var list = await app.NavigateToAsync<ItemListViewModel>();
+        list.SelectedItem = list.Items.Single(i => i.Sku == "TAPE-BLU");
+        await list.DeleteCommand.ExecuteAsync();
+        app.Dialogs.FileToOpen = WriteFile("items.csv", "Sku,Name,QuantityOnHand\nNUT-M6,M6 nut,25\n");
+        await list.ImportCommand.ExecuteAsync();
+        var nut = list.Items.Single(i => i.Sku == "NUT-M6");
+        var nutHistory = await app.Inventory.GetMovementsAsync(nut.Id);
+        list.SelectedItem = nut;
+        await list.DeleteCommand.ExecuteAsync();
+
+        await list.UndoCommand.ExecuteAsync();
+        var restored = list.Items.Single(i => i.Sku == "NUT-M6");
+        Assert.Equal((nut.Id, 25), (restored.Id, restored.QuantityOnHand));
+        Assert.Equal(nutHistory, await app.Inventory.GetMovementsAsync(nut.Id));
+
+        await list.UndoCommand.ExecuteAsync();
+        Assert.Equal(["BOLT-M6", "NUT-M6", "TAPE-BLU"], list.Items.Select(i => i.Sku).Order());
+        Assert.False(list.UndoCommand.CanExecute(null));
+
+        await list.RedoCommand.ExecuteAsync();
+        await list.RedoCommand.ExecuteAsync();
+        Assert.Equal(["BOLT-M6"], list.Items.Select(i => i.Sku));
+        Assert.Empty(app.Dialogs.Errors);
+    }
 }

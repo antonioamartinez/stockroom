@@ -21,7 +21,7 @@ The component diagram and the decision records are in [docs/architecture.md](doc
 
 ## Testing
 
-`Stockroom.Tests` has 77 xUnit tests covering the stock rules, the JSON store (including two separate processes writing one file at once, run through the small `Stockroom.StoreWriter` console app), the MVVM toolkit, navigation and every view model. View model tests build the same service container the app builds, through the same `AddStockroomViewModels` registration, with the file store, clock and dialogs swapped for an in-memory repository, a fixed clock and a fake that records what it was asked. They drive the app through navigation the way a user would and assert on what the user would see: field errors, command availability, confirmations asked, data stored.
+`Stockroom.Tests` has 141 xUnit tests covering the stock rules, the JSON store (including two separate processes writing one file at once, run through the small `Stockroom.StoreWriter` console app), the MVVM toolkit, navigation, undo and redo, and every view model. View model tests build the same service container the app builds, through the same `AddStockroomViewModels` registration, with the file store, clock and dialogs swapped for an in-memory repository, a fixed clock and a fake that records what it was asked. They drive the app through navigation the way a user would and assert on what the user would see: field errors, command availability, confirmations asked, data stored.
 
 GitHub Actions builds the whole solution in Release on `ubuntu-latest` and `windows-latest`, the WPF app included (its XAML resources and `Program.cs` compile on Linux through `EnableWindowsTargeting`), then runs the tests. The build fails on any failing test on either runner, and on any compiler warning, because `Directory.Build.props` sets `TreatWarningsAsErrors` with nullable reference types on. The test container is built with `ValidateOnBuild`, so a view model with a dependency nobody registered fails the test run before it can fail at startup. The Ubuntu leg shows the tests need nothing from Windows.
 
@@ -81,6 +81,8 @@ A new form opens without errors. Fields are checked as they change, and untouche
 
 **Expected failures are results, exceptions are for the unexpected.** Issuing more stock than is on hand returns a failed `OperationResult`. A disk error throws, and the command's error handler reports it.
 
+**Undo covers adds, edits and deletes.** `UndoHistory` is one app-wide stack of up to 100 changes, so it survives moving between pages. The editor records a save, the list records a delete, and the Items page has Undo and Redo buttons with Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z. Undoing a delete puts back the item with its id, quantity and stock history. Undoing an add deletes the item and keeps what it deleted, so Redo restores it exactly. If stock has moved since the item's opening balance, undoing the add asks first, because it would delete that history too. Undoing an edit puts back the old details and leaves quantity alone, so stock moved in between is not lost. Stock adjustments are not undoable: the movement history is the record of what happened, and a correction is another movement. If an undo can no longer work, for example because another item has taken the SKU since, the reason is shown and that change leaves the history so it can't block the ones behind it. If an undo or redo fails with an error instead, such as a disk error, the change stays where it was so it can be tried again. Undo and Redo are each disabled while the other runs, so pressing Ctrl+Y during a slow undo cannot run both at once and reorder the history. The history is kept in memory and ends when the app closes.
+
 **Filtering swaps the list in one change.** `ItemListViewModel.Items` is a new array after every search keystroke or filter change, set with one `PropertyChanged`. Clearing and refilling an `ObservableCollection` would raise a reset and then one add per matching row, and the grid would handle each. With one swap the grid rebinds once and its row virtualisation only builds the rows on screen. The selection is kept when the selected item still matches.
 
 **Items are immutable records.** Lists bind straight to `InventoryItem` because nothing can change one in place. Edits go through the editor view model and a `with` expression.
@@ -91,7 +93,7 @@ A new form opens without errors. Fields are checked as they change, and untouche
 
 ## Known limits
 
-- There is no undo, no import or export, and no UI automation tests. View model tests cover the behaviour; nothing checks the XAML at runtime except running the app.
+- There are no UI automation tests. View model tests cover the behaviour; nothing checks the XAML at runtime except running the app.
 
 ## License
 
