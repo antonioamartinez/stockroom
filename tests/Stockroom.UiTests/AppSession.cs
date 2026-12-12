@@ -45,7 +45,7 @@ public sealed class AppSession : IDisposable
             var inventory = new InventoryService(new JsonInventoryRepository(dataFile), TimeProvider.System);
             foreach (var item in items)
             {
-                Assert.True((await inventory.SaveItemAsync(item)).Succeeded);
+                Assert.True((await inventory.SaveItemAsync(item, isNew: true)).Succeeded);
             }
         }
 

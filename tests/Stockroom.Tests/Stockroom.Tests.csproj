@@ -19,6 +19,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Stockroom.Core\Stockroom.Core.csproj" />
     <ProjectReference Include="..\..\src\Stockroom.Presentation\Stockroom.Presentation.csproj" />
+    <!-- Built and copied next to the tests so the file store tests can run it as a second process. -->
+    <ProjectReference Include="..\Stockroom.StoreWriter\Stockroom.StoreWriter.csproj" />
   </ItemGroup>
 
   <ItemGroup>

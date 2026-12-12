@@ -13,7 +13,7 @@ The trade-offs I made on purpose:
 - No code-behind costs some convenience. Window events go through `Microsoft.Xaml.Behaviors.Wpf` and startup lives in `Program.cs` instead of `App.xaml.cs`. In return all UI logic sits where a test can reach it.
 - The MVVM toolkit is hand-written (under 250 lines in `src/Stockroom.Presentation/Mvvm`). On a team I would most likely use CommunityToolkit.Mvvm. Here the mechanics are the point.
 - Commands raise `CanExecuteChanged` explicitly instead of relying on WPF's `CommandManager`. That is more code in each view model, but it keeps the presentation layer free of WPF and makes command state assertable.
-- The store is one JSON document behind an async lock, written to a temporary file and swapped in. It survives a crash mid-write, and it is single-user by design.
+- The store is one JSON document, written to a temporary file and swapped in, so it survives a crash mid-write. Several copies of the app can share the file: every read and write holds an exclusive lock on `inventory.json.lock` and reloads the document under it. That costs a parse of the whole file per operation, which is cheap at workshop sizes and would not be at hundreds of thousands of items.
 
 The reliability decisions show up in behaviour. `AsyncRelayCommand` disables itself while running, so a double click on Save cannot write twice, and it routes exceptions to the dialog service instead of losing them in `async void`. Rule violations such as a duplicate SKU or issuing more than is on hand come back as an `OperationResult` naming the field at fault, and the form shows them like any other validation error. Quantity on hand changes only through recorded stock movements, so the history always explains the number on screen.
 
@@ -21,7 +21,7 @@ The component diagram and the decision records are in [docs/architecture.md](doc
 
 ## Testing
 
-`Stockroom.Tests` has 80 xUnit tests covering the stock rules, the JSON store, the MVVM toolkit, navigation, every view model and the app's `--data-file` option. View model tests build the same service container the app builds, through the same `AddStockroomViewModels` registration, with the file store, clock and dialogs swapped for an in-memory repository, a fixed clock and a fake that records what it was asked. They drive the app through navigation the way a user would and assert on what the user would see: field errors, command availability, confirmations asked, data stored.
+`Stockroom.Tests` has 87 xUnit tests covering the stock rules, the JSON store (including two separate processes writing one file at once, run through the small `Stockroom.StoreWriter` console app), the MVVM toolkit, navigation, every view model and the app's `--data-file` option. View model tests build the same service container the app builds, through the same `AddStockroomViewModels` registration, with the file store, clock and dialogs swapped for an in-memory repository, a fixed clock and a fake that records what it was asked. They drive the app through navigation the way a user would and assert on what the user would see: field errors, command availability, confirmations asked, data stored.
 
 GitHub Actions builds the whole solution in Release on `ubuntu-latest` and `windows-latest`, the WPF app included (its XAML resources and `Program.cs` compile on Linux through `EnableWindowsTargeting`), then runs the tests. On the Windows runner `Stockroom.UiTests` also starts the real `Stockroom.Wpf.exe` and drives it with FlaUI over Windows UI Automation: it opens on the dashboard and seeds sample data on first run, lists stored items, adds an item through the editor and checks the file, and filters by search text and by the low stock box. Each test runs the app on its own temporary data file through `--data-file`. On Linux the project still builds but is not a test project, so `dotnet test` prints that it was skipped. The build fails on any failing test on either runner, and on any compiler warning, because `Directory.Build.props` sets `TreatWarningsAsErrors` with nullable reference types on. The test container is built with `ValidateOnBuild`, so a view model with a dependency nobody registered fails the test run before it can fail at startup. The Ubuntu leg shows the store and view model tests need nothing from Windows.
 
@@ -33,7 +33,7 @@ The app needs Windows and the .NET 10 SDK.
 dotnet run --project src/Stockroom.Wpf
 ```
 
-Data lives in `%LOCALAPPDATA%\Stockroom\inventory.json`. The first run adds a few sample items. Delete the file to start again, or pass `--data-file <path>` to use another file. The option name ignores case. `--data-file` with no path after it, or written another way such as `--data-file=x.json`, stops the app with an error instead of falling back to the default file.
+Data lives in `%LOCALAPPDATA%\Stockroom\inventory.json`, with `inventory.json.lock` beside it. The first run adds a few sample items. Delete the data file to start again, or pass `--data-file <path>` to use another file (its lock file sits beside it). The option name ignores case. `--data-file` with no path after it, or written another way such as `--data-file=x.json`, stops the app with an error instead of falling back to the default file.
 
 The tests run on Windows, Linux or macOS:
 
@@ -49,6 +49,7 @@ dotnet test
 | `Stockroom.Presentation` | `net10.0` | The MVVM toolkit (`Mvvm/`), navigation, the dialog interface and every view model. It cannot reference WPF, which is the point. |
 | `Stockroom.Wpf` | `net10.0-windows` | XAML, the composition root in `Program.cs`, and the WPF implementation of the dialog service. |
 | `Stockroom.Tests` | `net10.0` | xUnit tests for the rules, the file store, the toolkit, navigation and the view models. |
+| `Stockroom.StoreWriter` | `net10.0` | A console app the file store tests start twice, so two processes write one inventory file at the same time. Not part of the app. |
 | `Stockroom.UiTests` | `net10.0-windows` | UI automation tests that run the built app with FlaUI (UIA3). They find controls by `AutomationProperties.AutomationId`. Windows only. |
 
 ## Design notes
@@ -83,11 +84,12 @@ A new form opens without errors. Fields are checked as they change, and untouche
 
 **Items are immutable records.** Lists bind straight to `InventoryItem` because nothing can change one in place. Edits go through the editor view model and a `with` expression.
 
-**A failed write drops the cache.** If persisting fails, the repository discards its in-memory copy so the next read reloads from disk instead of serving data that was never stored.
+**A failed write drops the cache.** If persisting fails, the repository discards its in-memory copy so the next read reloads instead of serving data that was never stored. The JSON store goes further and reloads under its file lock on every call, because another process may have written since. That keeps one process from wiping out another's changes to other items, and keeps unique SKUs and stock balances right across processes. It does not merge edits to the same item: if two copies of the app save changes to one item's details, the last save wins. Saving an edit to an item another copy has deleted fails with "This item no longer exists." instead of bringing it back.
+
+**The lock file stays.** `inventory.json.lock` is opened with no sharing for each operation and never deleted. Deleting it would let one process hold a lock on the old file while another creates a new one and locks that. A process that waits more than ten seconds for the lock gives up with an error instead of hanging.
 
 ## Known limits
 
-- The file store is single-user. The unique SKU check reads then writes, which is fine for one desktop process and wrong for several.
 - Filtering clears and refills an `ObservableCollection`. That is fine for hundreds of items. For tens of thousands I would swap the collection in one change and rely on the grid's row virtualisation.
 - There is no undo and no import or export.
 - The UI tests cover only opening the app, adding an item and filtering. Everything else on screen is covered by view model tests alone, which never load the XAML.

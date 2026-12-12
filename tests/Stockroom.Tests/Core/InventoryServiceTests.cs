@@ -17,7 +17,7 @@ public class InventoryServiceTests
     {
         var service = CreateService(TestData.Item(sku: "BOLT-M6"));
 
-        var result = await service.SaveItemAsync(TestData.Item(sku: "bolt-m6", name: "Another bolt"));
+        var result = await service.SaveItemAsync(TestData.Item(sku: "bolt-m6", name: "Another bolt"), isNew: true);
 
         Assert.False(result.Succeeded);
         Assert.Equal(nameof(InventoryItem.Sku), result.MemberName);
@@ -28,7 +28,7 @@ public class InventoryServiceTests
     {
         var service = CreateService();
 
-        var result = await service.SaveItemAsync(TestData.Item(sku: "  NUT-M6 ", name: " M6 nut  ", category: " Fasteners "));
+        var result = await service.SaveItemAsync(TestData.Item(sku: "  NUT-M6 ", name: " M6 nut  ", category: " Fasteners "), isNew: true);
 
         Assert.True(result.Succeeded);
         var saved = await service.GetItemAsync(result.Value!.Id);
@@ -43,7 +43,7 @@ public class InventoryServiceTests
         var service = CreateService();
         var item = TestData.Item(quantity: 40);
 
-        await service.SaveItemAsync(item);
+        await service.SaveItemAsync(item, isNew: true);
 
         var movement = Assert.Single(await service.GetMovementsAsync(item.Id));
         Assert.Equal(40, movement.Quantity);
@@ -57,12 +57,24 @@ public class InventoryServiceTests
         var original = TestData.Item(quantity: 12);
         var service = CreateService(original);
 
-        var result = await service.SaveItemAsync(original with { Name = "Renamed", QuantityOnHand = 999 });
+        var result = await service.SaveItemAsync(original with { Name = "Renamed", QuantityOnHand = 999 }, isNew: false);
 
         Assert.True(result.Succeeded);
         var saved = await service.GetItemAsync(original.Id);
         Assert.Equal("Renamed", saved!.Name);
         Assert.Equal(12, saved.QuantityOnHand);
+    }
+
+    [Fact]
+    public async Task SaveItem_fails_an_update_when_the_item_no_longer_exists()
+    {
+        var service = CreateService();
+
+        var result = await service.SaveItemAsync(TestData.Item(quantity: 5), isNew: false);
+
+        Assert.False(result.Succeeded);
+        Assert.Equal("This item no longer exists.", result.Error);
+        Assert.Empty(await service.GetItemsAsync());
     }
 
     [Fact]
@@ -169,8 +181,8 @@ public class InventoryServiceTests
         var service = new InventoryService(new SlowReadRepository(repository, concurrentReads: 2), _clock);
 
         var results = await Task.WhenAll(
-            service.SaveItemAsync(TestData.Item(sku: "BOLT-M6", name: "First")),
-            service.SaveItemAsync(TestData.Item(sku: "bolt-m6", name: "Second")));
+            service.SaveItemAsync(TestData.Item(sku: "BOLT-M6", name: "First"), isNew: true),
+            service.SaveItemAsync(TestData.Item(sku: "bolt-m6", name: "Second"), isNew: true));
 
         Assert.Single(results, r => r.Succeeded);
         Assert.Single(await repository.GetItemsAsync());
