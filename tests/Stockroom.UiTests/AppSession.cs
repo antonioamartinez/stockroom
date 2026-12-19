@@ -117,22 +117,26 @@ public sealed class AppSession : IDisposable
     /// </summary>
     public Window FindDialog(string title)
     {
-        var dialog = Retry.WhileNull(
-            () => Window.ModalWindows.FirstOrDefault(w => w.Title == title)
-                ?? _automation.GetDesktop()
-                    .FindFirstChild(cf => cf.ByProcessId(_app.ProcessId).And(cf.ByName(title)).And(cf.ByControlType(ControlType.Window)))
-                    ?.AsWindow(),
-            Timeout,
-            TimeSpan.FromMilliseconds(100)).Result;
+        var dialog = Retry.WhileNull(() => LookForDialog(title), Timeout, TimeSpan.FromMilliseconds(100)).Result;
         return dialog ?? throw new InvalidOperationException($"No window titled {title} appeared.");
     }
+
+    /// <summary>Waits until no window with this title is open. A closed window's element can still answer, so this searches again.</summary>
+    public void WaitForDialogToClose(string title) =>
+        WaitUntil(() => LookForDialog(title) is null, $"the {title} window closes");
+
+    private Window? LookForDialog(string title) =>
+        Window.ModalWindows.FirstOrDefault(w => w.Title == title)
+        ?? _automation.GetDesktop()
+            .FindFirstChild(cf => cf.ByProcessId(_app.ProcessId).And(cf.ByName(title)).And(cf.ByControlType(ControlType.Window)))
+            ?.AsWindow();
 
     /// <summary>The text of a message box, all its labels joined.</summary>
     public static string TextOf(Window dialog) =>
         string.Join("\n", dialog.FindAllDescendants(cf => cf.ByControlType(ControlType.Text)).Select(t => t.Name));
 
     /// <summary>Presses a message box button by its label, such as Yes, No or OK, and waits for the box to close.</summary>
-    public static void Press(Window dialog, string button)
+    public void Press(Window dialog, string button)
     {
         var target = Retry.WhileNull(
             () => dialog.FindFirstDescendant(cf => cf.ByControlType(ControlType.Button).And(cf.ByName(button))),
@@ -141,7 +145,7 @@ public sealed class AppSession : IDisposable
             ?? throw new InvalidOperationException($"The {dialog.Title} box has no {button} button.");
         var title = dialog.Title;
         target.AsButton().Invoke();
-        WaitUntil(() => !dialog.IsAvailable, $"the {title} box closes");
+        WaitForDialogToClose(title);
     }
 
     /// <summary>Types a full path into the file name box of an open or save dialog and confirms it.</summary>
@@ -158,7 +162,7 @@ public sealed class AppSession : IDisposable
         WaitUntil(() => box.Text == path, "the file name box holds the path");
         box.Focus();
         Keyboard.Type(VirtualKeyShort.ENTER);
-        WaitUntil(() => !dialog.IsAvailable, $"the {dialogTitle} dialog closes");
+        WaitForDialogToClose(dialogTitle);
     }
 
     /// <summary>Brings the main window to the front, focuses <paramref name="target"/> and sends it a key chord, such as Ctrl+Z.</summary>

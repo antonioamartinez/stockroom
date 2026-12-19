@@ -53,13 +53,13 @@ public class ItemChangeUiTests
         session.Find("DeleteItem").AsButton().Invoke();
         var confirm = session.FindDialog("Delete item");
         Assert.Contains("Delete Painter's tape (TAPE-BLU)", AppSession.TextOf(confirm));
-        AppSession.Press(confirm, "No");
+        session.Press(confirm, "No");
 
         Assert.Equal(3, grid.RowCount);
         Assert.Equal(3, (await new JsonInventoryRepository(session.DataFile).GetItemsAsync()).Count);
 
         session.Find("DeleteItem").AsButton().Invoke();
-        AppSession.Press(session.FindDialog("Delete item"), "Yes");
+        session.Press(session.FindDialog("Delete item"), "Yes");
 
         AppSession.WaitUntil(() => grid.RowCount == 2, "the grid shows 2 rows");
         Assert.Null(AppSession.RowFor(grid, "TAPE-BLU"));
@@ -76,7 +76,7 @@ public class ItemChangeUiTests
 
         SelectRow(session, grid, "GLUE-PVA");
         session.Find("DeleteItem").AsButton().Invoke();
-        AppSession.Press(session.FindDialog("Delete item"), "Yes");
+        session.Press(session.FindDialog("Delete item"), "Yes");
         AppSession.WaitUntil(() => grid.RowCount == 2, "the grid shows 2 rows");
 
         AppSession.WaitUntil(() => undo.IsEnabled, "Undo is enabled");

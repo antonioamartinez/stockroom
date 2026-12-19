@@ -67,7 +67,7 @@ public class StockAndTransferUiTests
 
         var report = session.FindDialog("Import finished");
         Assert.Contains("Added 2, updated 0, skipped 0.", AppSession.TextOf(report));
-        AppSession.Press(report, "OK");
+        session.Press(report, "OK");
 
         AppSession.WaitUntil(() => grid.RowCount == 5, "the grid shows 5 rows");
         Assert.NotNull(AppSession.RowFor(grid, "WASH-M6"));
@@ -90,7 +90,7 @@ public class StockAndTransferUiTests
 
         var report = session.FindDialog("Export finished");
         Assert.Contains("Wrote 3 items", AppSession.TextOf(report));
-        AppSession.Press(report, "OK");
+        session.Press(report, "OK");
 
         var contents = await ItemFile.ReadAsync(file);
         Assert.True(contents.IsValid, string.Join("; ", contents.Errors));
