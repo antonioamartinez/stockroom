@@ -157,10 +157,13 @@ public sealed class AppSession : IDisposable
             Timeout,
             TimeSpan.FromMilliseconds(100)).Result
             ?? throw new InvalidOperationException($"The {dialogTitle} dialog has no file name box.");
+        // Typed rather than set through the value pattern: the save dialog ignores a value set that
+        // way and saves under its suggested name.
         var box = fileName.AsTextBox();
-        box.Text = path;
-        WaitUntil(() => box.Text == path, "the file name box holds the path");
         box.Focus();
+        Keyboard.TypeSimultaneously(VirtualKeyShort.CONTROL, VirtualKeyShort.KEY_A);
+        Keyboard.Type(path);
+        WaitUntil(() => box.Text == path, "the file name box holds the path");
         Keyboard.Type(VirtualKeyShort.ENTER);
         WaitForDialogToClose(dialogTitle);
     }
