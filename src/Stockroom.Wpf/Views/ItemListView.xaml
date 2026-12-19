@@ -21,12 +21,12 @@
       <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Bottom">
           <Button AutomationProperties.AutomationId="AddItem" Content="Add" Command="{Binding AddCommand}" Style="{StaticResource PrimaryButtonStyle}" />
-          <Button Content="Edit" Command="{Binding EditCommand}" />
-          <Button Content="Delete" Command="{Binding DeleteCommand}" />
-          <Button Content="Undo" Command="{Binding UndoCommand}" ToolTip="{Binding UndoToolTip}" ToolTipService.ShowOnDisabled="True" />
-          <Button Content="Redo" Command="{Binding RedoCommand}" ToolTip="{Binding RedoToolTip}" ToolTipService.ShowOnDisabled="True" />
-          <Button Content="Import" Command="{Binding ImportCommand}" ToolTip="Add items from a CSV or JSON file" />
-          <Button Content="Export" Command="{Binding ExportCommand}" ToolTip="Save every item to a CSV or JSON file" />
+          <Button AutomationProperties.AutomationId="EditItem" Content="Edit" Command="{Binding EditCommand}" />
+          <Button AutomationProperties.AutomationId="DeleteItem" Content="Delete" Command="{Binding DeleteCommand}" />
+          <Button AutomationProperties.AutomationId="UndoChange" Content="Undo" Command="{Binding UndoCommand}" ToolTip="{Binding UndoToolTip}" ToolTipService.ShowOnDisabled="True" />
+          <Button AutomationProperties.AutomationId="RedoChange" Content="Redo" Command="{Binding RedoCommand}" ToolTip="{Binding RedoToolTip}" ToolTipService.ShowOnDisabled="True" />
+          <Button AutomationProperties.AutomationId="ImportItems" Content="Import" Command="{Binding ImportCommand}" ToolTip="Add items from a CSV or JSON file" />
+          <Button AutomationProperties.AutomationId="ExportItems" Content="Export" Command="{Binding ExportCommand}" ToolTip="Save every item to a CSV or JSON file" />
           <Button Content="Refresh" Command="{Binding RefreshCommand}" Margin="0" />
         </StackPanel>
 
