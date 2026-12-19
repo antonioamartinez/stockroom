@@ -94,7 +94,7 @@ A new form opens without errors. Fields are checked as they change, and untouche
 
 ## Known limits
 
-- The UI automation tests run the main path of each feature, not every branch. An import with clashing SKUs or a bad file, the unsaved-changes prompt, undoing an add, Ctrl+Shift+Z, Refresh, Back and the dashboard are covered by the view model tests only, so a broken binding there shows up only when the app runs.
+- The UI automation tests run the main path of each feature, not every branch. Paths such as an import with clashing SKUs or a bad file, JSON import and export, cancelling a file dialog, the editor's Cancel and its unsaved-changes prompt, undoing an add, Ctrl+Shift+Z, Esc in the search box, Refresh, Back, and the dashboard's stock value and low stock list are covered by the view model tests only, so a broken binding there shows up only when the app runs.
 - The dialog tests find the file name box and the message box buttons by their English labels (`File name:`, Yes, No, OK), so they assume an English Windows, as GitHub's runners are.
 
 ## License
