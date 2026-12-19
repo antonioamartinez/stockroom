@@ -36,6 +36,7 @@ public class ItemChangeUiTests
         var grid = session.OpenItems(3);
 
         var row = AppSession.RowFor(grid, "GLUE-PVA") ?? throw new InvalidOperationException("No GLUE-PVA row.");
+        session.Window.SetForeground();
         row.Cells[1].DoubleClick();
 
         AppSession.WaitUntil(() => session.Find("PageTitle").Name == "Edit item", "the editor opens");
