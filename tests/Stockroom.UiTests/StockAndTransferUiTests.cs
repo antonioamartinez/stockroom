@@ -83,13 +83,13 @@ public class StockAndTransferUiTests
         var grid = session.OpenItems(3);
         session.Find("SearchBox").AsTextBox().Text = "tape";
         AppSession.WaitUntil(() => grid.RowCount == 1, "the grid is filtered to one row");
-        var file = session.PathFor("export.json");
+        var file = session.PathFor("export.csv");
 
         session.Find("ExportItems").AsButton().Invoke();
         session.ChooseFile("Export items", file);
 
         var report = session.FindDialog("Export finished");
-        Assert.Contains("Wrote 3 items", AppSession.TextOf(report));
+        Assert.Contains($"Wrote 3 items to {file}.", AppSession.TextOf(report));
         session.Press(report, "OK");
 
         var contents = await ItemFile.ReadAsync(file);
