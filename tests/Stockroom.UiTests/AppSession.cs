@@ -2,7 +2,10 @@ using System.Diagnostics;
 using System.Reflection;
 using FlaUI.Core;
 using FlaUI.Core.AutomationElements;
+using FlaUI.Core.Definitions;
+using FlaUI.Core.Input;
 using FlaUI.Core.Tools;
+using FlaUI.Core.WindowsAPI;
 using FlaUI.UIA3;
 using Stockroom.Core.Models;
 using Stockroom.Core.Persistence;
@@ -89,6 +92,89 @@ public sealed class AppSession : IDisposable
             Timeout,
             TimeSpan.FromMilliseconds(100)).Result;
         return element ?? throw new InvalidOperationException($"No element with automation id {automationId} appeared.");
+    }
+
+    /// <summary>Goes to the Items page and waits for the grid to show this many rows.</summary>
+    public Grid OpenItems(int expectedRows)
+    {
+        Find("NavItems").AsButton().Invoke();
+        var grid = Find("ItemsGrid").AsGrid();
+        WaitUntil(() => grid.RowCount == expectedRows, $"the grid shows {expectedRows} rows");
+        return grid;
+    }
+
+    /// <summary>The grid row whose SKU cell holds this SKU, or null.</summary>
+    public static GridRow? RowFor(Grid grid, string sku) =>
+        grid.Rows.FirstOrDefault(row => row.Cells.Any(cell => cell.Value == sku));
+
+    /// <summary>A path in this session's temporary folder, deleted with it.</summary>
+    public string PathFor(string fileName) => Path.Combine(_directory, fileName);
+
+    /// <summary>
+    /// Waits for a window with this title from the app, such as a message box or a file dialog.
+    /// Windows owned by the main window usually appear under it, but a desktop search by process
+    /// covers the case where they don't.
+    /// </summary>
+    public Window FindDialog(string title)
+    {
+        var dialog = Retry.WhileNull(() => LookForDialog(title), Timeout, TimeSpan.FromMilliseconds(100)).Result;
+        return dialog ?? throw new InvalidOperationException($"No window titled {title} appeared.");
+    }
+
+    /// <summary>Waits until no window with this title is open. A closed window's element can still answer, so this searches again.</summary>
+    public void WaitForDialogToClose(string title) =>
+        WaitUntil(() => LookForDialog(title) is null, $"the {title} window closes");
+
+    private Window? LookForDialog(string title) =>
+        Window.ModalWindows.FirstOrDefault(w => w.Title == title)
+        ?? _automation.GetDesktop()
+            .FindFirstChild(cf => cf.ByProcessId(_app.ProcessId).And(cf.ByName(title)).And(cf.ByControlType(ControlType.Window)))
+            ?.AsWindow();
+
+    /// <summary>The text of a message box, all its labels joined.</summary>
+    public static string TextOf(Window dialog) =>
+        string.Join("\n", dialog.FindAllDescendants(cf => cf.ByControlType(ControlType.Text)).Select(t => t.Name));
+
+    /// <summary>Presses a message box button by its label, such as Yes, No or OK, and waits for the box to close.</summary>
+    public void Press(Window dialog, string button)
+    {
+        var target = Retry.WhileNull(
+            () => dialog.FindFirstDescendant(cf => cf.ByControlType(ControlType.Button).And(cf.ByName(button))),
+            Timeout,
+            TimeSpan.FromMilliseconds(100)).Result
+            ?? throw new InvalidOperationException($"The {dialog.Title} box has no {button} button.");
+        var title = dialog.Title;
+        target.AsButton().Invoke();
+        WaitForDialogToClose(title);
+    }
+
+    /// <summary>Types a full path into the file name box of an open or save dialog and confirms it.</summary>
+    public void ChooseFile(string dialogTitle, string path)
+    {
+        var dialog = FindDialog(dialogTitle);
+        var fileName = Retry.WhileNull(
+            () => dialog.FindFirstDescendant(cf => cf.ByControlType(ControlType.Edit).And(cf.ByName("File name:"))),
+            Timeout,
+            TimeSpan.FromMilliseconds(100)).Result
+            ?? throw new InvalidOperationException($"The {dialogTitle} dialog has no file name box.");
+        // Typed rather than set through the value pattern: the save dialog ignores a value set that
+        // way and saves under its suggested name.
+        var box = fileName.AsTextBox();
+        box.Focus();
+        Keyboard.TypeSimultaneously(VirtualKeyShort.CONTROL, VirtualKeyShort.KEY_A);
+        Keyboard.Type(path);
+        WaitUntil(() => box.Text == path, "the file name box holds the path");
+        Keyboard.Type(VirtualKeyShort.ENTER);
+        WaitForDialogToClose(dialogTitle);
+    }
+
+    /// <summary>Brings the main window to the front, focuses <paramref name="target"/> and sends it a key chord, such as Ctrl+Z.</summary>
+    public void PressKeys(AutomationElement target, params VirtualKeyShort[] keys)
+    {
+        Window.SetForeground();
+        target.Focus();
+        Wait.UntilInputIsProcessed();
+        Keyboard.TypeSimultaneously(keys);
     }
 
     /// <summary>Waits until the condition holds, failing with <paramref name="what"/> if it never does.</summary>

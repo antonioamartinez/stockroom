@@ -14,7 +14,7 @@ namespace Stockroom.UiTests;
 /// </summary>
 public class StockroomUiTests
 {
-    private static readonly InventoryItem[] KnownItems =
+    internal static readonly InventoryItem[] KnownItems =
     [
         new() { Sku = "BOLT-M6", Name = "M6 hex bolt", Category = "Fasteners", QuantityOnHand = 100, ReorderLevel = 20, UnitCost = 0.18m },
         new() { Sku = "TAPE-BLU", Name = "Painter's tape", Category = "Consumables", QuantityOnHand = 2, ReorderLevel = 5, UnitCost = 4.25m },
