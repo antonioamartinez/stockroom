@@ -43,7 +43,8 @@
         </TextBlock.Style>
       </TextBlock>
 
-      <DataGrid AutomationProperties.Name="Needs reordering"
+      <DataGrid AutomationProperties.AutomationId="LowStockGrid"
+                AutomationProperties.Name="Needs reordering"
                 ItemsSource="{Binding LowStockItems}"
                 SelectedItem="{Binding SelectedLowStockItem}"
                 Visibility="{Binding HasLowStock, Converter={StaticResource BoolToVisibility}}"

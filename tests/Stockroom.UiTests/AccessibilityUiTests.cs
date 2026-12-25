@@ -28,6 +28,10 @@ public class AccessibilityUiTests
     public async Task The_stock_boxes_the_search_box_and_the_grids_have_names()
     {
         using var session = await AppSession.StartAsync(StockroomUiTests.KnownItems);
+
+        // The app opens on the dashboard, and TAPE-BLU is below its reorder level, so the list shows.
+        Assert.Equal("Needs reordering", session.Find("LowStockGrid").Name);
+
         var grid = session.OpenItems(3);
 
         Assert.Equal("Search SKU, name or category", session.Find("SearchBox").Name);
