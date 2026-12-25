@@ -34,6 +34,7 @@
           <StackPanel>
             <TextBlock Text="Search SKU, name or category" Style="{StaticResource FieldLabelStyle}" />
             <TextBox AutomationProperties.AutomationId="SearchBox"
+                     AutomationProperties.Name="Search SKU, name or category"
                      Width="260"
                      Margin="0,0,16,0"
                      Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
@@ -47,10 +48,18 @@
         </StackPanel>
       </DockPanel>
 
+      <TextBlock DockPanel.Dock="Top"
+                 AutomationProperties.AutomationId="ItemsEmpty"
+                 Margin="0,0,0,8"
+                 Text="{Binding EmptyMessage}"
+                 Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisibility}}"
+                 Style="{StaticResource MutedTextStyle}" />
+
       <TextBlock DockPanel.Dock="Bottom" AutomationProperties.AutomationId="ItemsSummary" Margin="0,8,0,0" Text="{Binding Summary}" Style="{StaticResource MutedTextStyle}" />
 
       <DataGrid x:Name="ItemsGrid"
                 AutomationProperties.AutomationId="ItemsGrid"
+                AutomationProperties.Name="Items"
                 ItemsSource="{Binding Items}"
                 SelectedItem="{Binding SelectedItem}"
                 RowStyle="{StaticResource InventoryRowStyle}">

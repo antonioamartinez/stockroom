@@ -35,10 +35,39 @@ internal static class Program
 
         var dataFile = dataFileArgument ?? Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Stockroom", "inventory.json");
+        var errorLog = new ErrorLog(ErrorLog.PathFor(dataFile), TimeProvider.System);
+
+        // An exception on another thread ends the process, and an unobserved task loses its
+        // exception. Neither can show a message, so both are at least written down.
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+        {
+            if (e.ExceptionObject is Exception exception)
+            {
+                errorLog.Write("Unhandled error", exception);
+            }
+        };
+        TaskScheduler.UnobservedTaskException += (_, e) => errorLog.Write("Unobserved task error", e.Exception);
+
+        try
+        {
+            return Run(dataFile, errorLog);
+        }
+        catch (Exception e)
+        {
+            // Startup failed before the window could report it, for example the sample data could not be written.
+            errorLog.Write("Startup failed", e);
+            MessageBox.Show($"{e.Message}\n\n{errorLog.DetailsNote}", "Stockroom could not start", MessageBoxButton.OK, MessageBoxImage.Error);
+            return 1;
+        }
+    }
+
+    private static int Run(string dataFile, ErrorLog errorLog)
+    {
         var isFirstRun = !File.Exists(dataFile);
 
         using var services = new ServiceCollection()
             .AddSingleton(TimeProvider.System)
+            .AddSingleton(errorLog)
             .AddSingleton<IInventoryRepository>(new JsonInventoryRepository(dataFile))
             .AddSingleton<InventoryService>()
             .AddSingleton<IDialogService, MessageBoxDialogService>()
@@ -65,7 +94,8 @@ internal static class Program
         var dialogs = services.GetRequiredService<IDialogService>();
         app.DispatcherUnhandledException += (_, e) =>
         {
-            dialogs.ShowError("Unexpected error", e.Exception.Message);
+            errorLog.Write("Unhandled UI error", e.Exception);
+            dialogs.ShowError("Unexpected error", $"{e.Exception.Message}\n\n{errorLog.DetailsNote}");
             e.Handled = true;
         };
 

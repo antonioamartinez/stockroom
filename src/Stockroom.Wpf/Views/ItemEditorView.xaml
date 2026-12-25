@@ -25,13 +25,13 @@
         <Border VerticalAlignment="Top" Style="{StaticResource CardStyle}">
           <StackPanel>
             <TextBlock Text="SKU" Style="{StaticResource FieldLabelStyle}" />
-            <TextBox AutomationProperties.AutomationId="SkuBox" Text="{Binding Sku, UpdateSourceTrigger=PropertyChanged}" />
+            <TextBox AutomationProperties.AutomationId="SkuBox" AutomationProperties.Name="SKU" Text="{Binding Sku, UpdateSourceTrigger=PropertyChanged}" />
 
             <TextBlock Text="Name" Style="{StaticResource FieldLabelStyle}" />
-            <TextBox AutomationProperties.AutomationId="NameBox" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" />
+            <TextBox AutomationProperties.AutomationId="NameBox" AutomationProperties.Name="Name" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" />
 
             <TextBlock Text="Category (optional)" Style="{StaticResource FieldLabelStyle}" />
-            <TextBox AutomationProperties.AutomationId="CategoryBox" Text="{Binding Category, UpdateSourceTrigger=PropertyChanged}" />
+            <TextBox AutomationProperties.AutomationId="CategoryBox" AutomationProperties.Name="Category (optional)" Text="{Binding Category, UpdateSourceTrigger=PropertyChanged}" />
 
             <Grid>
               <Grid.ColumnDefinitions>
@@ -41,17 +41,17 @@
               </Grid.ColumnDefinitions>
               <StackPanel>
                 <TextBlock Text="Reorder at" Style="{StaticResource FieldLabelStyle}" />
-                <TextBox AutomationProperties.AutomationId="ReorderLevelBox" Text="{Binding ReorderLevel, UpdateSourceTrigger=PropertyChanged}" />
+                <TextBox AutomationProperties.AutomationId="ReorderLevelBox" AutomationProperties.Name="Reorder at" Text="{Binding ReorderLevel, UpdateSourceTrigger=PropertyChanged}" />
               </StackPanel>
               <StackPanel Grid.Column="2">
                 <TextBlock Text="Unit cost" Style="{StaticResource FieldLabelStyle}" />
-                <TextBox AutomationProperties.AutomationId="UnitCostBox" Text="{Binding UnitCost, UpdateSourceTrigger=PropertyChanged}" />
+                <TextBox AutomationProperties.AutomationId="UnitCostBox" AutomationProperties.Name="Unit cost" Text="{Binding UnitCost, UpdateSourceTrigger=PropertyChanged}" />
               </StackPanel>
             </Grid>
 
             <StackPanel Visibility="{Binding IsNew, Converter={StaticResource BoolToVisibility}}">
               <TextBlock Text="Starting quantity" Style="{StaticResource FieldLabelStyle}" />
-              <TextBox AutomationProperties.AutomationId="OpeningQuantityBox" Text="{Binding OpeningQuantity, UpdateSourceTrigger=PropertyChanged}" />
+              <TextBox AutomationProperties.AutomationId="OpeningQuantityBox" AutomationProperties.Name="Starting quantity" Text="{Binding OpeningQuantity, UpdateSourceTrigger=PropertyChanged}" />
             </StackPanel>
           </StackPanel>
         </Border>

@@ -93,6 +93,18 @@ public class StockroomUiTests
     }
 
     [Fact]
+    public async Task A_search_that_matches_nothing_says_so()
+    {
+        using var session = await AppSession.StartAsync(KnownItems);
+        var grid = session.OpenItems(3);
+
+        session.Find("SearchBox").AsTextBox().Text = "no such part";
+
+        AppSession.WaitUntil(() => grid.RowCount == 0, "the grid is empty");
+        Assert.Equal("No items match the search or filter.", session.Find("ItemsEmpty").Name);
+    }
+
+    [Fact]
     public async Task Low_stock_box_filters_the_grid()
     {
         using var session = await AppSession.StartAsync(KnownItems);

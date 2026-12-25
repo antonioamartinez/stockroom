@@ -29,6 +29,7 @@ public sealed class ItemListViewModel : ObservableObject, INavigationAware
     private string _searchText = "";
     private bool _lowStockOnly;
     private InventoryItem? _selectedItem;
+    private bool _hasLoaded;
 
     public ItemListViewModel(InventoryService inventory, INavigationService navigation, IDialogService dialogs, UndoHistory history)
     {
@@ -99,6 +100,17 @@ public sealed class ItemListViewModel : ObservableObject, INavigationAware
 
     public string Summary => $"Showing {Items.Count} of {_allItems.Count} items";
 
+    /// <summary>
+    /// Says why the list has no rows, or null when it has some. Also null before the first load, so a
+    /// page that is still reading the file never claims the inventory is empty.
+    /// </summary>
+    public string? EmptyMessage =>
+        !_hasLoaded || Items.Count > 0 ? null
+        : _allItems.Count == 0 ? "No items yet. Add one, or import a CSV or JSON file."
+        : "No items match the search or filter.";
+
+    public bool IsEmpty => EmptyMessage is not null;
+
     public AsyncRelayCommand AddCommand { get; }
 
     public AsyncRelayCommand EditCommand { get; }
@@ -135,6 +147,7 @@ public sealed class ItemListViewModel : ObservableObject, INavigationAware
     private async Task LoadAsync()
     {
         _allItems = await _inventory.GetItemsAsync();
+        _hasLoaded = true;
         ApplyFilter();
     }
 
@@ -146,6 +159,8 @@ public sealed class ItemListViewModel : ObservableObject, INavigationAware
         Items = _allItems.Where(i => Matches(i, search) && (!LowStockOnly || i.IsLowStock)).ToArray();
         SelectedItem = Items.FirstOrDefault(i => i.Id == selectedId);
         OnPropertyChanged(nameof(Summary));
+        OnPropertyChanged(nameof(EmptyMessage));
+        OnPropertyChanged(nameof(IsEmpty));
     }
 
     private static bool Matches(InventoryItem item, string search) =>
