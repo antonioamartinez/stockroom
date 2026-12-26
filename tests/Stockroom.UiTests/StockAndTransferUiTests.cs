@@ -109,7 +109,9 @@ public class StockAndTransferUiTests
         session.ChooseFile("Export items", file);
 
         var report = session.FindDialog("Export finished");
-        Assert.Contains($"Wrote 3 items to {file}.", AppSession.TextOf(report));
+        var text = AppSession.TextOf(report);
+        Assert.Contains($"Wrote 3 items to {file}.", text);
+        Assert.DoesNotContain(".json.csv", text);
         session.Press(report, "OK");
 
         Assert.False(File.Exists(file + ".csv"));
