@@ -24,9 +24,10 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- The WPF app targets Windows, so its WPF-free command line parsing and error log are compiled in here to be tested anywhere. -->
+    <!-- The WPF app targets Windows, so its WPF-free command line parsing, error log and save file name fix are compiled in here to be tested anywhere. -->
     <Compile Include="..\..\src\Stockroom.Wpf\CommandLine.cs" Link="Wpf\CommandLine.cs" />
     <Compile Include="..\..\src\Stockroom.Wpf\ErrorLog.cs" Link="Wpf\ErrorLog.cs" />
+    <Compile Include="..\..\src\Stockroom.Wpf\Services\SaveFileName.cs" Link="Wpf\SaveFileName.cs" />
   </ItemGroup>
 
 </Project>

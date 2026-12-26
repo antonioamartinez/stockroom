@@ -1,3 +1,4 @@
+using System.IO;
 using System.Windows;
 using Microsoft.Win32;
 using Stockroom.Presentation.Services;
@@ -31,7 +32,18 @@ internal sealed class MessageBoxDialogService(ErrorLog errorLog) : IDialogServic
     public string? ChooseFileToSave(string title, string filter, string suggestedName)
     {
         var dialog = new SaveFileDialog { Title = title, Filter = filter, FileName = suggestedName, AddExtension = true };
-        return dialog.ShowDialog(Application.Current?.MainWindow) == true ? dialog.FileName : null;
+        if (dialog.ShowDialog(Application.Current?.MainWindow) != true)
+        {
+            return null;
+        }
+
+        // The dialog only asked about replacing the name it built, so ask again for the name that will be written.
+        var path = SaveFileName.WithoutAddedExtension(dialog.FileName, filter);
+        return path == dialog.FileName
+            || !File.Exists(path)
+            || Confirm(title, $"{Path.GetFileName(path)} already exists.\nDo you want to replace it?")
+                ? path
+                : null;
     }
 
     private static MessageBoxResult Show(
