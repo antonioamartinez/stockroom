@@ -97,6 +97,30 @@ public class StockAndTransferUiTests
         Assert.Equal(["BOLT-M6", "GLUE-PVA", "TAPE-BLU"], contents.Records.Select(r => r.Sku).Order());
     }
 
+    [Fact]
+    public async Task Exporting_to_a_json_name_while_csv_is_selected_writes_json()
+    {
+        using var session = await AppSession.StartAsync(KnownItems);
+        session.OpenItems(3);
+        var file = session.PathFor("export.json");
+
+        // The dialog opens with CSV selected, and on its own it would save this as export.json.csv.
+        session.Find("ExportItems").AsButton().Invoke();
+        session.ChooseFile("Export items", file);
+
+        var report = session.FindDialog("Export finished");
+        var text = AppSession.TextOf(report);
+        Assert.Contains($"Wrote 3 items to {file}.", text);
+        Assert.DoesNotContain(".json.csv", text);
+        session.Press(report, "OK");
+
+        Assert.False(File.Exists(file + ".csv"));
+        Assert.StartsWith("[", (await File.ReadAllTextAsync(file)).TrimStart());
+        var contents = await ItemFile.ReadAsync(file);
+        Assert.True(contents.IsValid, string.Join("; ", contents.Errors));
+        Assert.Equal(3, contents.Records.Count);
+    }
+
     private static void Adjust(AppSession session, string quantity, string reason, string button)
     {
         session.Find("AdjustQuantityBox").AsTextBox().Text = quantity;
