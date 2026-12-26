@@ -5,13 +5,19 @@ using Stockroom.Presentation.Services;
 namespace Stockroom.Wpf.Services;
 
 /// <summary>The real message boxes and file dialogs, owned by the main window so they stay on top of it.</summary>
-internal sealed class MessageBoxDialogService : IDialogService
+internal sealed class MessageBoxDialogService(ErrorLog errorLog) : IDialogService
 {
     public bool Confirm(string title, string message) =>
         Show(message, title, MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
 
     public void ShowError(string title, string message) =>
         Show(message, title, MessageBoxButton.OK, MessageBoxImage.Error, MessageBoxResult.OK);
+
+    public void ShowUnexpectedError(Exception exception)
+    {
+        errorLog.Write("Command failed", exception);
+        ShowError("Something went wrong", $"{exception.Message}\n\n{errorLog.DetailsNote}");
+    }
 
     public void ShowMessage(string title, string message) =>
         Show(message, title, MessageBoxButton.OK, MessageBoxImage.Information, MessageBoxResult.OK);

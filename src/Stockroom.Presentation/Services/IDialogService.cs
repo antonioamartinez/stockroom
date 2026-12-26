@@ -18,11 +18,17 @@ public interface IDialogService
 
     /// <summary>Asks where to write a file. Null when the user cancels.</summary>
     string? ChooseFileToSave(string title, string filter, string suggestedName);
+
+    /// <summary>
+    /// Reports an exception nobody expected, such as a disk error. By default it shows the message
+    /// like any other error. The WPF app also writes the whole exception to its error log.
+    /// </summary>
+    void ShowUnexpectedError(Exception exception) => ShowError("Something went wrong", exception.Message);
 }
 
 public static class DialogServiceExtensions
 {
     /// <summary>The handler every async command uses for unexpected failures.</summary>
     public static Action<Exception> ErrorHandler(this IDialogService dialogs) =>
-        ex => dialogs.ShowError("Something went wrong", ex.Message);
+        dialogs.ShowUnexpectedError;
 }

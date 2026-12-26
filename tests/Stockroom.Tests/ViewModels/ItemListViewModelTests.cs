@@ -1,5 +1,6 @@
 using System.Collections.Specialized;
 using System.ComponentModel;
+using Microsoft.Extensions.DependencyInjection;
 using Stockroom.Presentation.ViewModels;
 using Stockroom.Tests.TestDoubles;
 
@@ -147,6 +148,59 @@ public class ItemListViewModelTests
         Assert.DoesNotContain(list.Items, i => i.Sku == "BOLT-M6");
         Assert.Equal(2, (await app.Inventory.GetItemsAsync()).Count);
         Assert.Null(list.SelectedItem);
+    }
+
+    [Fact]
+    public void Says_nothing_about_an_empty_list_before_the_first_load()
+    {
+        using var app = new TestApp();
+        var list = app.Services.GetRequiredService<ItemListViewModel>();
+
+        Assert.Null(list.EmptyMessage);
+        Assert.False(list.IsEmpty);
+    }
+
+    [Fact]
+    public async Task An_empty_inventory_says_how_to_add_items()
+    {
+        using var app = new TestApp();
+
+        var list = await app.NavigateToAsync<ItemListViewModel>();
+
+        Assert.True(list.IsEmpty);
+        Assert.Equal("No items yet. Add one, or import a CSV or JSON file.", list.EmptyMessage);
+    }
+
+    [Fact]
+    public async Task A_filter_that_matches_nothing_says_so_and_clearing_it_hides_the_message()
+    {
+        using var app = CreateApp();
+        var list = await app.NavigateToAsync<ItemListViewModel>();
+        Assert.False(list.IsEmpty);
+        var emptyChanges = CountPropertyChanges(list, nameof(ItemListViewModel.IsEmpty));
+
+        list.SearchText = "no such part";
+
+        Assert.True(list.IsEmpty);
+        Assert.Equal("No items match the search or filter.", list.EmptyMessage);
+
+        list.ClearSearchCommand.Execute(null);
+
+        Assert.False(list.IsEmpty);
+        Assert.Null(list.EmptyMessage);
+        Assert.Equal(2, emptyChanges());
+    }
+
+    [Fact]
+    public async Task Deleting_the_last_item_shows_the_empty_inventory_message()
+    {
+        using var app = new TestApp(TestData.Item(sku: "BOLT-M6"));
+        var list = await app.NavigateToAsync<ItemListViewModel>();
+        list.SelectedItem = Assert.Single(list.Items);
+
+        await list.DeleteCommand.ExecuteAsync();
+
+        Assert.Equal("No items yet. Add one, or import a CSV or JSON file.", list.EmptyMessage);
     }
 
     private static Func<int> CountPropertyChanges(INotifyPropertyChanged source, string propertyName)

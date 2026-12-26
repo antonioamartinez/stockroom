@@ -41,6 +41,22 @@ public sealed class JsonInventoryRepositoryTests : IDisposable
     }
 
     [Fact]
+    public async Task A_copy_of_the_data_file_restores_into_a_new_folder_without_its_lock_file()
+    {
+        var item = TestData.Item(quantity: 4);
+        var movement = new StockMovement(item.Id, 4, "Delivery", FixedTimeProvider.DefaultNow);
+        await new JsonInventoryRepository(FilePath).ApplyMovementAsync(item, movement);
+        var restoredPath = Path.Combine(_directory, "restored", "inventory.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(restoredPath)!);
+        File.Copy(FilePath, restoredPath);
+
+        var restored = new JsonInventoryRepository(restoredPath);
+
+        Assert.Equal(item, Assert.Single(await restored.GetItemsAsync()));
+        Assert.Equal(movement, Assert.Single(await restored.GetMovementsAsync(item.Id)));
+    }
+
+    [Fact]
     public async Task Leaves_only_the_data_file_and_its_lock_file_behind()
     {
         var repository = new JsonInventoryRepository(FilePath);

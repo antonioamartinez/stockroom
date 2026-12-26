@@ -1,0 +1,32 @@
+name: Dependency audit
+
+# Fails when any NuGet package in the solution, direct or transitive, has a known vulnerability.
+# The weekly run catches advisories published after the last push, which a normal build would not
+# see until the next change.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "41 14 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet restore Stockroom.slnx
+      - name: List vulnerable packages
+        shell: bash
+        run: |
+          dotnet list Stockroom.slnx package --vulnerable --include-transitive | tee audit.txt
+          if grep -q "has the following vulnerable packages" audit.txt; then
+            echo "::error::Vulnerable NuGet packages found. See the list above."
+            exit 1
+          fi

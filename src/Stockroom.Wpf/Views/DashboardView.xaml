@@ -43,7 +43,9 @@
         </TextBlock.Style>
       </TextBlock>
 
-      <DataGrid ItemsSource="{Binding LowStockItems}"
+      <DataGrid AutomationProperties.AutomationId="LowStockGrid"
+                AutomationProperties.Name="Needs reordering"
+                ItemsSource="{Binding LowStockItems}"
                 SelectedItem="{Binding SelectedLowStockItem}"
                 Visibility="{Binding HasLowStock, Converter={StaticResource BoolToVisibility}}"
                 ToolTip="Double-click an item to open it">

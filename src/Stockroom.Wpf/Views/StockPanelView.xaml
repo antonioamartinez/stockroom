@@ -26,11 +26,11 @@
           </Grid.ColumnDefinitions>
           <StackPanel>
             <TextBlock Text="Quantity" Style="{StaticResource FieldLabelStyle}" />
-            <TextBox AutomationProperties.AutomationId="AdjustQuantityBox" Text="{Binding Quantity, UpdateSourceTrigger=PropertyChanged}" />
+            <TextBox AutomationProperties.AutomationId="AdjustQuantityBox" AutomationProperties.Name="Quantity" Text="{Binding Quantity, UpdateSourceTrigger=PropertyChanged}" />
           </StackPanel>
           <StackPanel Grid.Column="2">
             <TextBlock Text="Reason" Style="{StaticResource FieldLabelStyle}" />
-            <TextBox AutomationProperties.AutomationId="AdjustReasonBox" Text="{Binding Reason, UpdateSourceTrigger=PropertyChanged}" />
+            <TextBox AutomationProperties.AutomationId="AdjustReasonBox" AutomationProperties.Name="Reason" Text="{Binding Reason, UpdateSourceTrigger=PropertyChanged}" />
           </StackPanel>
           <StackPanel Grid.Column="4" Margin="0,20,0,0" VerticalAlignment="Top" Orientation="Horizontal">
             <Button AutomationProperties.AutomationId="ReceiveStock" Content="Receive" Command="{Binding ReceiveCommand}" />
@@ -40,7 +40,7 @@
 
         <TextBlock DockPanel.Dock="Top" Margin="0,8,0,8" Text="History" Style="{StaticResource SectionTitleStyle}" />
 
-        <DataGrid AutomationProperties.AutomationId="MovementsGrid" ItemsSource="{Binding Movements}">
+        <DataGrid AutomationProperties.AutomationId="MovementsGrid" AutomationProperties.Name="History" ItemsSource="{Binding Movements}">
           <DataGrid.Columns>
             <DataGridTextColumn Width="150" Header="When" Binding="{Binding Timestamp.LocalDateTime, Mode=OneWay, StringFormat={}{0:g}}" />
             <DataGridTextColumn Width="80" Header="Change" Binding="{Binding Quantity, Mode=OneWay, StringFormat={}{0:+#;-#;0}}" ElementStyle="{StaticResource NumberCellStyle}" />
